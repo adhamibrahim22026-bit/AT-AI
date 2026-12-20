@@ -1,7 +1,7 @@
 import { createCipheriv, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-const REDIRECT_URI = 'https://at-ai-abrahemjasim2004-2855.vercel.app/api/meta/callback';
+const REDIRECT_URI = process.env.META_REDIRECT_URI || 'https://at-ai-abrahemjasim2004-2855.vercel.app/api/meta/callback';
 const API_VERSION = process.env.META_API_VERSION || 'v26.0';
 type MetaAdAccount = { id: string; account_id?: string | number; name?: string; currency?: string; account_status?: number };
 type MetaPage = { id: string; name?: string; instagram_business_account?: { id: string; username?: string } | null };
