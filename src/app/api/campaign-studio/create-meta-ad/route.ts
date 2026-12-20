@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
     const postId = typeof body?.postId === 'string' ? body.postId.trim() : '';
     const platform = body?.platform === 'instagram' ? 'instagram' : 'facebook';
     const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 120) : '';
-    if (!/^\\d{8,30}$/.test(adSetId) || !(platform === 'facebook' ? /^\\d{5,30}_\\d{5,30}$/.test(postId) : /^\\d{10,30}$/.test(postId)) || !name) {
+    if (!/^\d{8,30}$/.test(adSetId) || !(platform === 'facebook' ? /^\d{5,30}_\d{5,30}$/.test(postId) : /^\d{10,30}$/.test(postId)) || !name) {
       return NextResponse.json({ error: 'اختيار الريل أو معرّف المحتوى غير صالح.' }, { status: 400 });
     }
 
@@ -105,7 +105,7 @@ export async function POST(request: NextRequest) {
     catch { return NextResponse.json({ error: 'تعذر فك تشفير رمز Meta. تحقق من مفتاح التشفير أو أعد الربط.' }, { status: 409 }); }
 
     const accountId = String(connection.meta_account_id || '').replace(/^act_/, '');
-    if (!/^\\d+$/.test(accountId)) return NextResponse.json({ error: 'معرّف الحساب الإعلاني غير صالح.' }, { status: 409 });
+    if (!/^\d+$/.test(accountId)) return NextResponse.json({ error: 'معرّف الحساب الإعلاني غير صالح.' }, { status: 409 });
     const version = process.env.META_API_VERSION || 'v26.0';
 
     const creativeParams = new URLSearchParams({ name: `${name} - Creative`, access_token: token });
