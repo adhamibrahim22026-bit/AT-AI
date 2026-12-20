@@ -60,7 +60,6 @@ export async function GET() {
         for (const post of (data.data || []) as Row[]) {
           const attachments = (post.attachments as Row | undefined)?.data;
           const first = Array.isArray(attachments) ? attachments[0] as Row : (post.attachments as Row | undefined);
-          const type = String(first?.media_type || '').toUpperCase();
           const permalink = typeof post.permalink_url === 'string' ? post.permalink_url : null;
           if (!(permalink && /\/reel\//i.test(permalink))) continue;
           const id = String(post.id || '');
