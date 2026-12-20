@@ -62,6 +62,7 @@ export default function MetaAdBuildActions({ campaignId, campaignName, objective
   return <div className="studioBlock">
     <h3>استكمال مجموعة الإعلانات والإعلان</h3>
     <p>هذه الخطوة تنشئ مجموعة إعلانات متوقفة داخل الحملة. الميزانية اليومية بعملة حساب Meta المتصل.</p>
+    <label>اسم مجموعة الإعلانات<input value={adSetName} onChange={e => setAdSetName(e.target.value)} maxLength={120} required /></label>
     <div className="studioFields">
       <label>الميزانية اليومية ({budgetCurrency || 'عملة حساب Meta'})<input type="number" min="0.001" max="10000" step="0.001" value={budget} onChange={e => setBudget(e.target.value)} /></label>
       <label>الدولة (رمز ISO-2)<input value={country} maxLength={2} onChange={e => setCountry(e.target.value.toUpperCase())} /></label>
