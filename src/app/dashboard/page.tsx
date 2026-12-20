@@ -1,13 +1,15 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { resolveWorkspace } from '@/lib/workspace';
 import LiveMetaPanel from '@/components/live-meta-panel';
 import AICopilot from '@/components/ai-copilot';
 const nav=[['▦','نظرة عامة','#overview'],['▤','الحملات','#campaigns'],['◎','الحسابات المتصلة','#accounts'],['▥','التحليلات','#analytics'],['✦','مساعد At AI','#assistant']];
 export default async function Dashboard({searchParams}:{searchParams:Promise<{connected?:string;synced?:string;error?:string;detail?:string}>}) {
  const params=await searchParams; const supabase=await createClient(); const {data:{user}}=await supabase.auth.getUser(); if(!user) redirect('/login');
- let {data:workspace}=await supabase.from('workspaces').select('id,name').eq('owner_id',user.id).limit(1).maybeSingle();
- if(!workspace){const created=await supabase.from('workspaces').insert({name:'مساحة الثوب الراقي',owner_id:user.id}).select('id,name').single(); if(!created.error) workspace=created.data;}
+ let workspaceContext=await resolveWorkspace(supabase,user.id);
+ let workspace=workspaceContext?.workspace;
+ if(!workspace){const created=await supabase.from('workspaces').insert({name:'مساحة عملي',owner_id:user.id}).select('id,name,owner_id').single(); if(!created.error){workspace=created.data; workspaceContext={workspace,role:'owner'};}}
  const {data:connections}=workspace?await supabase.from('meta_connections').select('id,account_name,meta_account_id,status,token_expires_at,created_at,meta_assets').eq('workspace_id',workspace.id).order('created_at',{ascending:false}):{data:[]};
  const {data:campaigns}=workspace?await supabase.from('campaigns').select('id,name,status,objective,spend,impressions,clicks,reach,ctr,cpc,cpm,currency').eq('workspace_id',workspace.id).order('updated_at',{ascending:false}).limit(100):{data:[]};
  const rows=campaigns||[]; const spend=rows.reduce((n,c)=>n+Number(c.spend||0),0); const impressions=rows.reduce((n,c)=>n+Number(c.impressions||0),0); const clicks=rows.reduce((n,c)=>n+Number(c.clicks||0),0); const connected=(connections||[]).some(c=>c.status==='connected');
