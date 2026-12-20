@@ -1,0 +1,103 @@
+'use client';
+
+import { useState } from 'react';
+
+type Reel = { id: string; mediaId: string; platform: 'facebook' | 'instagram'; accountName: string; caption: string; permalink: string | null; thumbnail: string | null; createdAt: string | null };
+export default function MetaAdBuildActions({ campaignId, campaignName, objective }: { campaignId: string; campaignName: string; objective: string }) {
+  const [budget, setBudget] = useState('10');
+  const [adSetName, setAdSetName] = useState(campaignName + ' - مجموعة 1');
+  const [budgetCurrency, setBudgetCurrency] = useState('');
+  const [country, setCountry] = useState('IQ');
+  const [ageMin, setAgeMin] = useState('18');
+  const [ageMax, setAgeMax] = useState('65');
+  const [adSetId, setAdSetId] = useState('');
+  const [adName, setAdName] = useState(campaignName + ' - إعلان 1');
+  const [reels, setReels] = useState<Reel[]>([]);
+  const [selectedReel, setSelectedReel] = useState<Reel | null>(null);
+  const [reelWarnings, setReelWarnings] = useState<string[]>([]);
+  const [loadingReels, setLoadingReels] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [adId, setAdId] = useState('');
+
+  async function loadReels() {
+    setLoadingReels(true); setError('');
+    try {
+      const response = await fetch('/api/campaign-studio/meta-reels', { method: 'GET', cache: 'no-store' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'تعذر تحميل ريلز Meta.');
+      setReels(Array.isArray(result.reels) ? result.reels : []);
+      setReelWarnings(Array.isArray(result.warnings) ? result.warnings : []);
+      setSelectedReel(null);
+    } catch (e) { setError(e instanceof Error ? e.message : 'تعذر تحميل الريلز.'); }
+    finally { setLoadingReels(false); }
+  }
+
+  async function createAdSet() {
+    if (!window.confirm('إنشاء مجموعة إعلانات متوقفة؟ الميزانية بعملة حساب Meta، ولن يبدأ الإنفاق.')) return;
+    setBusy(true); setError('');
+    try {
+      const response = await fetch('/api/campaign-studio/create-meta-adset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify({ confirmCreate: true, campaignId, name: adSetName.trim(), objective, dailyBudget: budget, country, ageMin: Number(ageMin), ageMax: Number(ageMax) }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'تعذر إنشاء مجموعة الإعلانات.');
+      setAdSetId(result.adSetId);
+      setBudgetCurrency(result.currency || '');
+      if (result.persistenceWarning) setError(result.persistenceWarning);
+    } catch (e) { setError(e instanceof Error ? e.message : 'حدث خطأ.'); }
+    finally { setBusy(false); }
+  }
+
+  async function createAd() {
+    if (!selectedReel) { setError('اختر ريلز من Meta أولاً.'); return; }
+    if (!window.confirm('إنشاء إعلان باستخدام الريل المحدد؟ سيبقى متوقفاً ولن يبدأ الإنفاق.')) return;
+    setBusy(true); setError('');
+    try {
+      const response = await fetch('/api/campaign-studio/create-meta-ad', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify({ confirmCreate: true, adSetId, postId: selectedReel.mediaId, platform: selectedReel.platform, name: adName }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'تعذر إنشاء الإعلان.');
+      setAdId(result.adId);
+    } catch (e) { setError(e instanceof Error ? e.message : 'حدث خطأ.'); }
+    finally { setBusy(false); }
+  }
+
+  return <div className="studioBlock">
+    <h3>استكمال مجموعة الإعلانات والإعلان</h3>
+    <p>هذه الخطوة تنشئ مجموعة إعلانات متوقفة داخل الحملة. الميزانية اليومية بعملة حساب Meta المتصل.</p>
+    <label>اسم مجموعة الإعلانات<input value={adSetName} onChange={e => setAdSetName(e.target.value)} maxLength={120} required /></label>
+    <div className="studioFields">
+      <label>الميزانية اليومية ({budgetCurrency || 'عملة حساب Meta'})<input type="number" min="0.001" max="10000" step="0.001" value={budget} onChange={e => setBudget(e.target.value)} /></label>
+      <label>الدولة (رمز ISO-2)<input value={country} maxLength={2} onChange={e => setCountry(e.target.value.toUpperCase())} /></label>
+    </div>
+    <div className="studioFields">
+      <label>أقل عمر<input type="number" min="18" max="65" value={ageMin} onChange={e => setAgeMin(e.target.value)} /></label>
+      <label>أعلى عمر<input type="number" min="18" max="65" value={ageMax} onChange={e => setAgeMax(e.target.value)} /></label>
+    </div>
+    <button type="button" className="primary studioSubmit" disabled={busy || !!adSetId} onClick={createAdSet}>{busy ? 'جارٍ التنفيذ…' : adSetId ? 'تم إنشاء مجموعة الإعلانات' : 'إنشاء مجموعة إعلانات متوقفة'}</button>
+    {adSetId && <>
+      <p>تم إنشاء المجموعة بحالة PAUSED · الميزانية: {budget} {budgetCurrency}. معرّف المجموعة: <b dir="ltr">{adSetId}</b></p>
+      <div className="studioBlock">
+        <h3>اختيار ريلز Instagram من Meta</h3>
+        <p>اجلب ريلز Instagram المنشورة من حساباتك الاحترافية المرتبطة بـ Meta، ثم اختر الفيديو الذي تريد ترويجه. استعراض قائمة Facebook Reels غير متاح عبر Graph API حالياً؛ لن نعرض منشورات Facebook العادية على أنها Reels.</p>
+        <button type="button" className="primary studioSubmit" disabled={loadingReels || busy} onClick={loadReels}>{loadingReels ? 'جارٍ جلب الريلز من Meta…' : reels.length ? 'تحديث قائمة الريلز من Meta' : 'اختيار ريلز Instagram من Meta'}</button>
+        {reelWarnings.map((warning, i) => <p className="notice" key={i}>{warning}</p>)}
+        {reels.length > 0 && <div className="studioReelGrid">
+          {reels.map(reel => <button type="button" key={reel.platform + ':' + reel.id} onClick={() => setSelectedReel(reel)} className={selectedReel?.id === reel.id && selectedReel.platform === reel.platform ? 'studioReel selected' : 'studioReel'} aria-pressed={selectedReel?.id === reel.id && selectedReel.platform === reel.platform}>
+            {reel.thumbnail ? <img src={reel.thumbnail} alt="" /> : <div className="studioReelPlaceholder">▶</div>}
+            <span className="studioReelPlatform">{reel.platform === 'facebook' ? 'Facebook Reels' : 'Instagram Reels'}</span>
+            <b>{reel.accountName}</b>
+            <small>{reel.caption}</small>
+            {reel.createdAt && <small>{new Date(reel.createdAt).toLocaleDateString()}</small>}
+            {selectedReel?.id === reel.id && selectedReel.platform === reel.platform && <strong>✓ تم الاختيار</strong>}
+          </button>)}
+        </div>}
+        {!loadingReels && reels.length === 0 && <p>اضغط «اختيار ريلز من Meta» لجلب المحتوى. إذا لم تظهر ريلز Instagram، تحقق من صلاحية instagram_basic وربط الحساب الاحترافي بصفحة Meta.</p>}
+        {selectedReel && <p className="notice">الريل المختار: {selectedReel.platform === 'facebook' ? 'Facebook' : 'Instagram'} · {selectedReel.accountName}</p>}
+        {selectedReel?.permalink && <p><a href={selectedReel.permalink} target="_blank" rel="noreferrer">معاينة الريل على Meta</a></p>}
+      </div>
+      <label>اسم الإعلان<input value={adName} onChange={e => setAdName(e.target.value)} maxLength={120} /></label>
+      <button type="button" className="primary studioSubmit" disabled={busy || !!adId || !selectedReel} onClick={createAd}>{busy ? 'جارٍ التنفيذ…' : adId ? 'تم إنشاء الإعلان' : 'إنشاء إعلان من الريل المحدد'}</button>
+    </>}
+    {adId && <p className="notice">تم إنشاء الإعلان بحالة PAUSED. معرّف الإعلان: <b dir="ltr">{adId}</b>. لن يبدأ الإنفاق حتى تشغيله لاحقاً بموافقة منفصلة.</p>}
+    {error && <p className="notice">{error}</p>}
+  </div>;
+}
