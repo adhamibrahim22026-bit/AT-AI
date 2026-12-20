@@ -5,6 +5,8 @@ import { useState } from 'react';
 type Reel = { id: string; mediaId: string; platform: 'facebook' | 'instagram'; accountName: string; caption: string; permalink: string | null; thumbnail: string | null; createdAt: string | null };
 export default function MetaAdBuildActions({ campaignId, campaignName, objective }: { campaignId: string; campaignName: string; objective: string }) {
   const [budget, setBudget] = useState('10');
+  const [adSetName, setAdSetName] = useState(campaignName + ' - مجموعة 1');
+  const [budgetCurrency, setBudgetCurrency] = useState('');
   const [country, setCountry] = useState('IQ');
   const [ageMin, setAgeMin] = useState('18');
   const [ageMax, setAgeMax] = useState('65');
@@ -35,10 +37,11 @@ export default function MetaAdBuildActions({ campaignId, campaignName, objective
     if (!window.confirm('إنشاء مجموعة إعلانات متوقفة؟ الميزانية بعملة حساب Meta، ولن يبدأ الإنفاق.')) return;
     setBusy(true); setError('');
     try {
-      const response = await fetch('/api/campaign-studio/create-meta-adset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify({ confirmCreate: true, campaignId, name: (campaignName + ' - مجموعة 1').slice(0, 120), objective, dailyBudget: budget, country, ageMin: Number(ageMin), ageMax: Number(ageMax) }) });
+      const response = await fetch('/api/campaign-studio/create-meta-adset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify({ confirmCreate: true, campaignId, name: adSetName.trim(), objective, dailyBudget: budget, country, ageMin: Number(ageMin), ageMax: Number(ageMax) }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'تعذر إنشاء مجموعة الإعلانات.');
       setAdSetId(result.adSetId);
+      setBudgetCurrency(result.currency || '');
     } catch (e) { setError(e instanceof Error ? e.message : 'حدث خطأ.'); }
     finally { setBusy(false); }
   }
@@ -60,7 +63,7 @@ export default function MetaAdBuildActions({ campaignId, campaignName, objective
     <h3>استكمال مجموعة الإعلانات والإعلان</h3>
     <p>هذه الخطوة تنشئ مجموعة إعلانات متوقفة داخل الحملة. الميزانية اليومية بعملة حساب Meta المتصل.</p>
     <div className="studioFields">
-      <label>الميزانية اليومية<input type="number" min="1" max="10000" step="0.01" value={budget} onChange={e => setBudget(e.target.value)} /></label>
+      <label>الميزانية اليومية ({budgetCurrency || 'عملة حساب Meta'})<input type="number" min="0.001" max="10000" step="0.001" value={budget} onChange={e => setBudget(e.target.value)} /></label>
       <label>الدولة (رمز ISO-2)<input value={country} maxLength={2} onChange={e => setCountry(e.target.value.toUpperCase())} /></label>
     </div>
     <div className="studioFields">
@@ -69,7 +72,7 @@ export default function MetaAdBuildActions({ campaignId, campaignName, objective
     </div>
     <button type="button" className="primary studioSubmit" disabled={busy || !!adSetId} onClick={createAdSet}>{busy ? 'جارٍ التنفيذ…' : adSetId ? 'تم إنشاء مجموعة الإعلانات' : 'إنشاء مجموعة إعلانات متوقفة'}</button>
     {adSetId && <>
-      <p>معرّف مجموعة الإعلانات: <b dir="ltr">{adSetId}</b></p>
+      <p>تم إنشاء المجموعة بحالة PAUSED · الميزانية: {budget} {budgetCurrency}. معرّف المجموعة: <b dir="ltr">{adSetId}</b></p>
       <div className="studioBlock">
         <h3>اختيار ريلز Instagram من Meta</h3>
         <p>اجلب ريلز Instagram المنشورة من حساباتك الاحترافية المرتبطة بـ Meta، ثم اختر الفيديو الذي تريد ترويجه. استعراض قائمة Facebook Reels غير متاح عبر Graph API حالياً؛ لن نعرض منشورات Facebook العادية على أنها Reels.</p>
