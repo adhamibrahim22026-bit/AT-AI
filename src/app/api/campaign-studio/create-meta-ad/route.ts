@@ -1,0 +1,105 @@
+import { createDecipheriv, hkdfSync } from 'node:crypto';
+import { NextRequest, NextResponse } from 'next/server';
+import { createClient } from '@/lib/supabase/server';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+function decryptToken(row: Record<string, unknown>, secret: string) {
+  const key = Buffer.from(hkdfSync('sha256', Buffer.from(secret), Buffer.from('at-ai-meta-token-v1'), Buffer.from('aes-256-gcm'), 32));
+  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(String(row.token_iv), 'base64'));
+  decipher.setAuthTag(Buffer.from(String(row.token_auth_tag), 'base64'));
+  return Buffer.concat([
+    decipher.update(Buffer.from(String(row.encrypted_access_token), 'base64')),
+    decipher.final(),
+  ]).toString('utf8');
+}
+
+async function graphCreate(path: string, params: URLSearchParams, version: string) {
+  const response = await fetch(`https://graph.facebook.com/${version}/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: params.toString(),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(20000),
+  });
+  const data = await response.json();
+  if (!response.ok || data?.error || typeof data?.id !== 'string') {
+    const message = typeof data?.error?.message === 'string' ? data.error.message : 'رفض Meta إنشاء العنصر الإعلاني.';
+    throw new Error(message.slice(0, 240));
+  }
+  return String(data.id);
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return NextResponse.json({ error: 'سجّل الدخول أولاً.' }, { status: 401 });
+
+    const body = await request.json();
+    if (body?.confirmCreate !== true) return NextResponse.json({ error: 'تأكيد إنشاء الإعلان مطلوب.' }, { status: 400 });
+    const adSetId = typeof body?.adSetId === 'string' ? body.adSetId : '';
+    const postId = typeof body?.postId === 'string' ? body.postId.trim() : '';
+    const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 120) : '';
+    if (!/^\d{8,30}$/.test(adSetId) || !/^\d{5,30}_\d{5,30}$/.test(postId) || !name) {
+      return NextResponse.json({ error: 'أدخل معرّف مجموعة الإعلانات ومعرّف منشور الصفحة بصيغة صحيحة واسم الإعلان.' }, { status: 400 });
+    }
+
+    const { data: workspace } = await supabase.from('workspaces').select('id')
+      .eq('owner_id', user.id).limit(1).maybeSingle();
+    if (!workspace) return NextResponse.json({ error: 'لم يتم العثور على مساحة العمل.' }, { status: 404 });
+    const { data: connection } = await supabase.from('meta_connections')
+      .select('id,meta_account_id,token_expires_at')
+      .eq('workspace_id', workspace.id).eq('status', 'connected')
+      .order('created_at', { ascending: false }).limit(1).maybeSingle();
+    if (!connection) return NextResponse.json({ error: 'اربط حساب Meta أولاً.' }, { status: 404 });
+    if (connection.token_expires_at && new Date(connection.token_expires_at).getTime() <= Date.now()) {
+      return NextResponse.json({ error: 'انتهت صلاحية ربط Meta. أعد ربط الحساب.' }, { status: 401 });
+    }
+
+    const { data: tokenRows, error: tokenError } = await supabase.rpc('get_meta_token', { p_meta_connection_id: connection.id });
+    const tokenRow = (Array.isArray(tokenRows) ? tokenRows[0] : tokenRows) as Record<string, unknown> | null;
+    if (tokenError || !tokenRow) return NextResponse.json({ error: 'رمز Meta غير متوفر. أعد ربط الحساب.' }, { status: 409 });
+    const secret = process.env.META_TOKEN_ENCRYPTION_KEY || process.env.META_APP_SECRET;
+    if (!secret) return NextResponse.json({ error: 'مفتاح تشفير Meta غير مضبوط.' }, { status: 503 });
+    let token: string;
+    try { token = decryptToken(tokenRow, secret); }
+    catch { return NextResponse.json({ error: 'تعذر فك تشفير رمز Meta. تحقق من مفتاح التشفير أو أعد الربط.' }, { status: 409 }); }
+
+    const accountId = String(connection.meta_account_id || '').replace(/^act_/, '');
+    if (!/^\d+$/.test(accountId)) return NextResponse.json({ error: 'معرّف الحساب الإعلاني غير صالح.' }, { status: 409 });
+    const version = process.env.META_API_VERSION || 'v26.0';
+
+    const creativeParams = new URLSearchParams({
+      name: `${name} - Creative`,
+      object_story_id: postId,
+      access_token: token,
+    });
+    const creativeId = await graphCreate(`act_${accountId}/adcreatives`, creativeParams, version);
+
+    const adParams = new URLSearchParams({
+      name,
+      adset_id: adSetId,
+      creative: JSON.stringify({ creative_id: creativeId }),
+      status: 'PAUSED',
+      access_token: token,
+    });
+    const adId = await graphCreate(`act_${accountId}/ads`, adParams, version);
+
+    return NextResponse.json({
+      success: true,
+      creativeId,
+      adId,
+      adSetId,
+      postId,
+      status: 'PAUSED',
+      message: 'تم إنشاء الإعلان باستخدام منشور الصفحة المختار، وبحالة متوقفة. لن يبدأ الإنفاق حتى توافق على تشغيله من خلال خطوة منفصلة.',
+    }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
+  } catch (error) {
+    const timeout = error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError');
+    return NextResponse.json({
+      error: timeout ? 'انتهت مهلة الاتصال بـ Meta. افحص Ads Manager قبل إعادة المحاولة لتجنب إنشاء نسخة مكررة.' : (error instanceof Error ? error.message : 'تعذر إنشاء الإعلان.'),
+    }, { status: timeout ? 504 : 502 });
+  }
+}
