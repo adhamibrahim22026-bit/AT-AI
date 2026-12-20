@@ -1,4 +1,4 @@
-import { createDecipheriv, hkdfSync } from 'node:crypto';
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 
@@ -17,6 +17,13 @@ function decryptToken(row: MetaRow, secret: string) {
     decipher.update(Buffer.from(String(row.encrypted_access_token), 'base64')),
     decipher.final(),
   ]).toString('utf8');
+}
+function encryptToken(token: string, secret: string) {
+  const key = Buffer.from(hkdfSync('sha256', Buffer.from(secret), Buffer.from('at-ai-meta-token-v1'), Buffer.from('aes-256-gcm'), 32));
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const ciphertext = Buffer.concat([cipher.update(token, 'utf8'), cipher.final()]);
+  return { encrypted_access_token: ciphertext.toString('base64'), token_iv: iv.toString('base64'), token_auth_tag: cipher.getAuthTag().toString('base64') };
 }
 
 async function graph(path: string, token: string) {
@@ -53,13 +60,33 @@ export async function GET() {
     if (tokenError || !tokenRow) {
       return NextResponse.json({ error: 'لم يتم العثور على رمز Meta داخل الخزنة الآمنة. أعد ربط الحساب.' }, { status: 409 });
     }
-    const secret = process.env.META_APP_SECRET;
-    if (!secret) return NextResponse.json({ error: 'إعداد META_APP_SECRET مفقود على الخادم.' }, { status: 503 });
+    const encryptionKey = process.env.META_TOKEN_ENCRYPTION_KEY;
+    const legacySecret = process.env.META_APP_SECRET;
+    if (!encryptionKey && !legacySecret) return NextResponse.json({ error: 'إعداد تشفير رمز Meta مفقود على الخادم.' }, { status: 503 });
     if (connection.token_expires_at && new Date(connection.token_expires_at).getTime() <= Date.now()) {
       return NextResponse.json({ error: 'انتهت صلاحية ربط Meta. أعد ربط الحساب.' }, { status: 401 });
     }
 
-    const token = decryptToken(tokenRow as MetaRow, secret);
+    let token: string;
+    if (encryptionKey) {
+      try {
+        token = decryptToken(tokenRow as MetaRow, encryptionKey);
+      } catch {
+        if (!legacySecret) throw new Error('تعذر فك تشفير رمز Meta القديم.');
+        token = decryptToken(tokenRow as MetaRow, legacySecret);
+        const reencrypted = encryptToken(token, encryptionKey);
+        const migrated = await supabase.rpc('save_meta_token', {
+          p_meta_connection_id: connection.id,
+          p_encrypted_access_token: reencrypted.encrypted_access_token,
+          p_token_iv: reencrypted.token_iv,
+          p_token_auth_tag: reencrypted.token_auth_tag,
+          p_token_expires_at: connection.token_expires_at,
+        });
+        if (migrated.error) throw new Error('تعذر نقل رمز Meta إلى مفتاح التشفير الجديد.');
+      }
+    } else {
+      token = decryptToken(tokenRow as MetaRow, legacySecret as string);
+    }
     const accountId = String(connection.meta_account_id || '').replace(/^act_/, '');
     if (!accountId) return NextResponse.json({ error: 'لم يتم تحديد الحساب الإعلاني.' }, { status: 409 });
 
