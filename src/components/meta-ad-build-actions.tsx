@@ -42,6 +42,7 @@ export default function MetaAdBuildActions({ campaignId, campaignName, objective
       if (!response.ok) throw new Error(result.error || 'تعذر إنشاء مجموعة الإعلانات.');
       setAdSetId(result.adSetId);
       setBudgetCurrency(result.currency || '');
+      if (result.persistenceWarning) setError(result.persistenceWarning);
     } catch (e) { setError(e instanceof Error ? e.message : 'حدث خطأ.'); }
     finally { setBusy(false); }
   }
