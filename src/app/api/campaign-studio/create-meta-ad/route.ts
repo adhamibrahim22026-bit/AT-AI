@@ -41,6 +41,7 @@ export async function POST(request: NextRequest) {
     if (body?.confirmCreate !== true) return NextResponse.json({ error: 'تأكيد إنشاء الإعلان مطلوب.' }, { status: 400 });
     const adSetId = typeof body?.adSetId === 'string' ? body.adSetId : '';
     const postId = typeof body?.postId === 'string' ? body.postId.trim() : '';
+    const platform = body?.platform === 'instagram' ? 'instagram' : 'facebook';
     const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 120) : '';
     if (!/^\d{8,30}$/.test(adSetId) || !/^\d{5,30}_\d{5,30}$/.test(postId) || !name) {
       return NextResponse.json({ error: 'أدخل معرّف مجموعة الإعلانات ومعرّف منشور الصفحة بصيغة صحيحة واسم الإعلان.' }, { status: 400 });
@@ -71,11 +72,9 @@ export async function POST(request: NextRequest) {
     if (!/^\d+$/.test(accountId)) return NextResponse.json({ error: 'معرّف الحساب الإعلاني غير صالح.' }, { status: 409 });
     const version = process.env.META_API_VERSION || 'v26.0';
 
-    const creativeParams = new URLSearchParams({
-      name: `${name} - Creative`,
-      object_story_id: postId,
-      access_token: token,
-    });
+    const creativeParams = new URLSearchParams({ name: `${name} - Creative`, access_token: token });
+    if (platform === 'instagram') creativeParams.set('source_instagram_media_id', postId);
+    else creativeParams.set('object_story_id', postId);
     const creativeId = await graphCreate(`act_${accountId}/adcreatives`, creativeParams, version);
 
     const adParams = new URLSearchParams({
@@ -93,8 +92,9 @@ export async function POST(request: NextRequest) {
       adId,
       adSetId,
       postId,
+      platform,
       status: 'PAUSED',
-      message: 'تم إنشاء الإعلان باستخدام منشور الصفحة المختار، وبحالة متوقفة. لن يبدأ الإنفاق حتى توافق على تشغيله من خلال خطوة منفصلة.',
+      message: 'تم إنشاء الإعلان باستخدام الريل المختار من Meta، وبحالة متوقفة. لن يبدأ الإنفاق حتى توافق على تشغيله من خلال خطوة منفصلة.',
     }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
   } catch (error) {
     const timeout = error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError');
