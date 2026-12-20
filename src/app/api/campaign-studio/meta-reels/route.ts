@@ -62,7 +62,7 @@ export async function GET() {
           const first = Array.isArray(attachments) ? attachments[0] as Row : (post.attachments as Row | undefined);
           const type = String(first?.media_type || '').toUpperCase();
           const permalink = typeof post.permalink_url === 'string' ? post.permalink_url : null;
-          if (type !== 'VIDEO' && !(permalink && /\/reel\//i.test(permalink))) continue;
+          if (!(permalink && /\/reel\//i.test(permalink))) continue;
           const id = String(post.id || '');
           if (!/^\d+_\d+$/.test(id)) continue;
           results.push({ id, mediaId: id, platform: 'facebook', accountName: String(page.name || 'Facebook Page'), caption: String(post.message || 'ريلز بدون وصف').slice(0, 240), permalink, thumbnail: previewUrl((first?.media as Row | undefined) || {}), createdAt: typeof post.created_time === 'string' ? post.created_time : null });
@@ -76,7 +76,7 @@ export async function GET() {
       try {
         const data = await graph(`${account.id}/media?fields=id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp&limit=100`, token);
         for (const media of (data.data || []) as Row[]) {
-          if (String(media.media_type).toUpperCase() !== 'VIDEO' || (media.media_product_type && String(media.media_product_type).toUpperCase() !== 'REELS')) continue;
+          if (String(media.media_type).toUpperCase() !== 'VIDEO' || String(media.media_product_type).toUpperCase() !== 'REELS') continue;
           const id = String(media.id || '');
           if (!/^\d+$/.test(id)) continue;
           results.push({ id, mediaId: id, platform: 'instagram', accountName: String(account.username ? '@' + account.username : 'Instagram'), caption: String(media.caption || 'ريلز بدون وصف').slice(0, 240), permalink: typeof media.permalink === 'string' ? media.permalink : null, thumbnail: previewUrl(media), createdAt: typeof media.timestamp === 'string' ? media.timestamp : null });
