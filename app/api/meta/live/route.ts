@@ -63,7 +63,7 @@ export async function GET() {
     ]);
 
     const insights = new Map<string, MetaRow>((insightsData.data || []).map((item: MetaRow) => [String(item.campaign_id), item]));
-    const campaigns = (campaignData.data || []).map((campaign: MetaRow) => {
+    const campaigns: Array<{ id: string; name: string; status: string; objective: string; dailyBudget: number | null; lifetimeBudget: number | null; spend: number; impressions: number; clicks: number; reach: number; ctr: number; cpc: number; cpm: number }> = (campaignData.data || []).map((campaign: MetaRow) => {
       const insight = insights.get(String(campaign.id)) || {};
       return {
         id: String(campaign.id),
