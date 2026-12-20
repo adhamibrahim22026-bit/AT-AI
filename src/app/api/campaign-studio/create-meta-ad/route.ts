@@ -43,8 +43,8 @@ export async function POST(request: NextRequest) {
     const postId = typeof body?.postId === 'string' ? body.postId.trim() : '';
     const platform = body?.platform === 'instagram' ? 'instagram' : 'facebook';
     const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 120) : '';
-    if (!/^\d{8,30}$/.test(adSetId) || !/^\d{5,30}_\d{5,30}$/.test(postId) || !name) {
-      return NextResponse.json({ error: 'أدخل معرّف مجموعة الإعلانات ومعرّف منشور الصفحة بصيغة صحيحة واسم الإعلان.' }, { status: 400 });
+    if (!/^\d{8,30}$/.test(adSetId) || !(platform === 'facebook' ? /^\d{5,30}_\d{5,30}$/.test(postId) : /^\d{10,30}$/.test(postId)) || !name) {
+      return NextResponse.json({ error: 'اختيار الريل أو معرّف المحتوى غير صالح.' }, { status: 400 });
     }
 
     const { data: workspace } = await supabase.from('workspaces').select('id')
