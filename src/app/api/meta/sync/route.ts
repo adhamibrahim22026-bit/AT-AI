@@ -6,7 +6,7 @@ function decryptToken(row: any, secret: string) { const key = Buffer.from(hkdfSy
 async function graph(path: string, token: string) { const url = new URL(`https://graph.facebook.com/${API_VERSION}/${path}`); url.searchParams.set('access_token', token); const response = await fetch(url, { cache: 'no-store' }); const data = await response.json(); if (!response.ok || data.error) throw new Error(data.error?.message || 'Meta API request failed'); return data; }
 export async function POST(request: NextRequest) {
  const supabase = await createClient(); const { data: { user } } = await supabase.auth.getUser(); if (!user) return NextResponse.redirect(new URL('/login', request.url), 303);
- const { data: workspace } = await supabase.from('workspaces').select('id').limit(1).maybeSingle(); if (!workspace) return NextResponse.redirect(new URL('/dashboard?error=no_workspace', request.url), 303);
+ const { data: workspace } = await supabase.from('workspaces').select('id').eq('owner_id', user.id).limit(1).maybeSingle(); if (!workspace) return NextResponse.redirect(new URL('/dashboard?error=no_workspace', request.url), 303);
  const { data: connection } = await supabase.from('meta_connections').select('*').eq('workspace_id', workspace.id).eq('status', 'connected').order('created_at', { ascending: false }).limit(1).maybeSingle();
  if (!connection?.encrypted_access_token || !connection.token_iv || !connection.token_auth_tag) return NextResponse.redirect(new URL('/dashboard?error=no_meta_token', request.url), 303);
  try {
