@@ -30,6 +30,11 @@ export default function CampaignStudioForm() {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [creatingMeta, setCreatingMeta] = useState(false);
+  const [metaError, setMetaError] = useState('');
+  const [metaResult, setMetaResult] = useState<{ campaignId: string; campaignName: string; status: string; message: string } | null>(null);
+  const [specialCategory, setSpecialCategory] = useState('NONE');
+  const [specialCountry, setSpecialCountry] = useState('IQ');
 
   async function generate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -53,6 +58,30 @@ export default function CampaignStudioForm() {
     }
   }
 
+  async function createPausedCampaign() {
+    if (!plan || creatingMeta) return;
+    const name = (plan.campaignName || businessName + ' - At AI').slice(0, 120);
+    const categoryLabel = specialCategory === 'NONE' ? 'لا توجد فئة خاصة' : specialCategory;
+    const confirmed = window.confirm(
+      'تأكيد إنشاء حملة في Meta؟\n\n' +
+      'الاسم: ' + name + '\n' +
+      'الهدف: ' + objective + '\n' +
+      'فئة الإعلان: ' + categoryLabel + '\n\n' +
+      'ستُنشأ الحملة بحالة متوقفة PAUSED فقط. لن يتم إنشاء إعلان أو تشغيله ولن يبدأ إنفاق. هل توافق؟'
+    );
+    if (!confirmed) return;
+    setCreatingMeta(true); setMetaError(''); setMetaResult(null);
+    try {
+      const response = await fetch('/api/campaign-studio/create-meta-campaign', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
+        body: JSON.stringify({ confirmCreate: true, campaignName: name, objective, specialCategory, specialAdCategoryCountry: specialCountry })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'تعذر إنشاء الحملة في Meta.');
+      setMetaResult(result);
+    } catch (e) { setMetaError(e instanceof Error ? e.message : 'حدث خطأ غير متوقع.'); }
+    finally { setCreatingMeta(false); }
+  }
   return <div className="studioLayout">
     <form className="studioForm" onSubmit={generate}>
       <div className="studioSectionTitle"><span className="eyebrow">AI CAMPAIGN BUILDER</span><h2>خلّ الذكاء الاصطناعي يجهز حملتك</h2><p>أدخل تفاصيل نشاطك، وسيجهز At AI استراتيجية ونصوصاً وأفكاراً إبداعية للمراجعة.</p></div>
@@ -84,7 +113,15 @@ export default function CampaignStudioForm() {
         <section className="studioBlock"><h3>اختبارات مقترحة</h3><ul>{(plan.tests || []).map((v,i)=><li key={i}>{v}</li>)}</ul></section>
         <section className="studioBlock"><h3>ملاحظات وسياسات</h3><ul>{(plan.risks || []).map((v,i)=><li key={i}>{v}</li>)}</ul></section>
         <section className="studioBlock"><h3>قائمة ما قبل الإطلاق</h3><ul>{(plan.launchChecklist || []).map((v,i)=><li key={i}>{v}</li>)}</ul></section>
-        <div className="notice">لم يتم إنشاء الحملة أو إرسال أي شيء إلى Meta. المرحلة التالية هي ربط المسودة بحسابك ثم معاينة إعدادات Meta قبل طلب موافقتك على النشر.</div>
+        <section className="studioBlock">
+          <h3>إنشاء هيكل الحملة في Meta</h3>
+          <p>سيتم إنشاء Campaign فقط بحالة متوقفة. لم نحدد بعد مجموعة الإعلانات أو الاستهداف أو مواضع العرض أو الإعلان الإبداعي، ولن تُنفق ميزانية.</p>
+          <label>فئة الإعلان الخاص<select value={specialCategory} onChange={e => setSpecialCategory(e.target.value)}><option value="NONE">لا تنطبق فئة خاصة</option><option value="HOUSING">الإسكان</option><option value="EMPLOYMENT">التوظيف</option><option value="CREDIT">الائتمان</option><option value="ISSUES_ELECTIONS_POLITICS">قضايا اجتماعية / انتخابات / سياسة</option><option value="FINANCIAL_PRODUCTS_SERVICES">منتجات وخدمات مالية</option><option value="ONLINE_GAMBLING_AND_GAMING">المقامرة والألعاب</option></select></label>
+          {specialCategory !== "NONE" && <label>رمز الدولة لفئة الإعلان<input value={specialCountry} onChange={e => setSpecialCountry(e.target.value.toUpperCase().slice(0,2))} maxLength={2} placeholder="IQ" /></label>}
+          <button type="button" className="primary studioSubmit" onClick={createPausedCampaign} disabled={creatingMeta}>{creatingMeta ? "جارٍ إنشاء الحملة المتوقفة…" : "إنشاء حملة متوقفة في Meta"}</button>
+          {metaError && <div className="notice">{metaError}</div>}
+          {metaResult && <div className="notice"><b>تم إنشاء الحملة وهي متوقفة.</b><p>{metaResult.message}</p><p>Campaign ID: <span dir="ltr">{metaResult.campaignId}</span></p></div>}
+        </section>
       </>}
     </section>
   </div>;
