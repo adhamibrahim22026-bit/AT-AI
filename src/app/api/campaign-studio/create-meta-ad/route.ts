@@ -50,6 +50,11 @@ export async function POST(request: NextRequest) {
     const { data: workspace } = await supabase.from('workspaces').select('id')
       .eq('owner_id', user.id).limit(1).maybeSingle();
     if (!workspace) return NextResponse.json({ error: 'لم يتم العثور على مساحة العمل.' }, { status: 404 });
+    const { data: storedAdSet } = await supabase.from('meta_ad_sets')
+      .select('id,workspace_id,meta_ad_set_id')
+      .eq('workspace_id', workspace.id).eq('meta_ad_set_id', adSetId)
+      .maybeSingle();
+    if (!storedAdSet) return NextResponse.json({ error: 'مجموعة الإعلانات غير مسجلة في مساحة العمل هذه. أنشئ المجموعة من At AI أولاً.' }, { status: 404 });
     const { data: connection } = await supabase.from('meta_connections')
       .select('id,meta_account_id,token_expires_at')
       .eq('workspace_id', workspace.id).eq('status', 'connected')
@@ -85,6 +90,23 @@ export async function POST(request: NextRequest) {
       access_token: token,
     });
     const adId = await graphCreate(`act_${accountId}/ads`, adParams, version);
+    const { error: saveAdError } = await supabase.from('meta_ads').insert({
+      workspace_id: workspace.id,
+      ad_set_id: storedAdSet.id,
+      meta_ad_id: adId,
+      meta_creative_id: creativeId,
+      post_id: postId,
+      platform,
+      name,
+      status: 'PAUSED',
+    });
+    if (saveAdError) {
+      return NextResponse.json({
+        success: true, creativeId, adId, adSetId, postId, platform, status: 'PAUSED',
+        persistenceWarning: 'تم إنشاء الإعلان في Meta، لكن تعذر حفظ سجل الإعلان في At AI. لا تعِد الإنشاء قبل مراجعة Ads Manager.',
+        message: 'تم إنشاء الإعلان بحالة متوقفة ولم يبدأ الإنفاق.',
+      }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
+    }
 
     return NextResponse.json({
       success: true,
