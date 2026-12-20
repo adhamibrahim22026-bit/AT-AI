@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
 
 type Reel = { id: string; mediaId: string; platform: 'facebook' | 'instagram'; accountName: string; caption: string; permalink: string | null; thumbnail: string | null; createdAt: string | null };
 export default function MetaAdBuildActions({ campaignId, campaignName, objective }: { campaignId: string; campaignName: string; objective: string }) {
@@ -94,7 +95,7 @@ export default function MetaAdBuildActions({ campaignId, campaignName, objective
         {reelWarnings.map((warning, i) => <p className="notice" key={i}>{warning}</p>)}
         {reels.length > 0 && <div className="studioReelGrid">
           {reels.map(reel => <button type="button" key={reel.platform + ':' + reel.id} onClick={() => setSelectedReel(reel)} className={selectedReel?.id === reel.id && selectedReel.platform === reel.platform ? 'studioReel selected' : 'studioReel'} aria-pressed={selectedReel?.id === reel.id && selectedReel.platform === reel.platform}>
-            {reel.thumbnail ? <img src={reel.thumbnail} alt="" /> : <div className="studioReelPlaceholder">▶</div>}
+            {reel.thumbnail ? <Image src={reel.thumbnail} alt="" width={300} height={533} unoptimized /> : <div className="studioReelPlaceholder">▶</div>}
             <span className="studioReelPlatform">{reel.platform === 'facebook' ? 'Facebook Reels' : 'Instagram Reels'}</span>
             <b>{reel.accountName}</b>
             <small>{reel.caption}</small>
