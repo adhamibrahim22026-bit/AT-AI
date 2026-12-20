@@ -5,6 +5,27 @@ import { createClient } from '@/lib/supabase/server';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+type MetaErrorDetails = {
+  message: string;
+  type?: string;
+  code?: number | string;
+  error_subcode?: number | string;
+  error_user_title?: string;
+  error_user_msg?: string;
+  fbtrace_id?: string;
+  http_status: number;
+  stage: 'creative' | 'ad';
+};
+
+class MetaApiError extends Error {
+  details: MetaErrorDetails;
+  constructor(details: MetaErrorDetails) {
+    super(details.error_user_msg || details.message);
+    this.name = 'MetaApiError';
+    this.details = details;
+  }
+}
+
 function decryptToken(row: Record<string, unknown>, secret: string) {
   const key = Buffer.from(hkdfSync('sha256', Buffer.from(secret), Buffer.from('at-ai-meta-token-v1'), Buffer.from('aes-256-gcm'), 32));
   const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(String(row.token_iv), 'base64'));
@@ -15,7 +36,7 @@ function decryptToken(row: Record<string, unknown>, secret: string) {
   ]).toString('utf8');
 }
 
-async function graphCreate(path: string, params: URLSearchParams, version: string) {
+async function graphCreate(path: string, params: URLSearchParams, version: string, stage: 'creative' | 'ad') {
   const response = await fetch(`https://graph.facebook.com/${version}/${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -23,10 +44,20 @@ async function graphCreate(path: string, params: URLSearchParams, version: strin
     cache: 'no-store',
     signal: AbortSignal.timeout(20000),
   });
-  const data = await response.json();
+  const data = await response.json().catch(() => ({}));
   if (!response.ok || data?.error || typeof data?.id !== 'string') {
-    const message = typeof data?.error?.message === 'string' ? data.error.message : 'رفض Meta إنشاء العنصر الإعلاني.';
-    throw new Error(message.slice(0, 240));
+    const e = data?.error || {};
+    throw new MetaApiError({
+      message: typeof e.message === 'string' ? e.message.slice(0, 500) : 'Meta rejected the request without a message.',
+      ...(typeof e.type === 'string' ? { type: e.type } : {}),
+      ...(typeof e.code === 'number' || typeof e.code === 'string' ? { code: e.code } : {}),
+      ...(typeof e.error_subcode === 'number' || typeof e.error_subcode === 'string' ? { error_subcode: e.error_subcode } : {}),
+      ...(typeof e.error_user_title === 'string' ? { error_user_title: e.error_user_title.slice(0, 240) } : {}),
+      ...(typeof e.error_user_msg === 'string' ? { error_user_msg: e.error_user_msg.slice(0, 500) } : {}),
+      ...(typeof e.fbtrace_id === 'string' ? { fbtrace_id: e.fbtrace_id } : {}),
+      http_status: response.status,
+      stage,
+    });
   }
   return String(data.id);
 }
@@ -43,7 +74,7 @@ export async function POST(request: NextRequest) {
     const postId = typeof body?.postId === 'string' ? body.postId.trim() : '';
     const platform = body?.platform === 'instagram' ? 'instagram' : 'facebook';
     const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 120) : '';
-    if (!/^\d{8,30}$/.test(adSetId) || !(platform === 'facebook' ? /^\d{5,30}_\d{5,30}$/.test(postId) : /^\d{10,30}$/.test(postId)) || !name) {
+    if (!/^\\d{8,30}$/.test(adSetId) || !(platform === 'facebook' ? /^\\d{5,30}_\\d{5,30}$/.test(postId) : /^\\d{10,30}$/.test(postId)) || !name) {
       return NextResponse.json({ error: 'اختيار الريل أو معرّف المحتوى غير صالح.' }, { status: 400 });
     }
 
@@ -74,13 +105,13 @@ export async function POST(request: NextRequest) {
     catch { return NextResponse.json({ error: 'تعذر فك تشفير رمز Meta. تحقق من مفتاح التشفير أو أعد الربط.' }, { status: 409 }); }
 
     const accountId = String(connection.meta_account_id || '').replace(/^act_/, '');
-    if (!/^\d+$/.test(accountId)) return NextResponse.json({ error: 'معرّف الحساب الإعلاني غير صالح.' }, { status: 409 });
+    if (!/^\\d+$/.test(accountId)) return NextResponse.json({ error: 'معرّف الحساب الإعلاني غير صالح.' }, { status: 409 });
     const version = process.env.META_API_VERSION || 'v26.0';
 
     const creativeParams = new URLSearchParams({ name: `${name} - Creative`, access_token: token });
     if (platform === 'instagram') creativeParams.set('source_instagram_media_id', postId);
     else creativeParams.set('object_story_id', postId);
-    const creativeId = await graphCreate(`act_${accountId}/adcreatives`, creativeParams, version);
+    const creativeId = await graphCreate(`act_${accountId}/adcreatives`, creativeParams, version, 'creative');
 
     const adParams = new URLSearchParams({
       name,
@@ -89,7 +120,7 @@ export async function POST(request: NextRequest) {
       status: 'PAUSED',
       access_token: token,
     });
-    const adId = await graphCreate(`act_${accountId}/ads`, adParams, version);
+    const adId = await graphCreate(`act_${accountId}/ads`, adParams, version, 'ad');
     const { error: saveAdError } = await supabase.from('meta_ads').insert({
       workspace_id: workspace.id,
       ad_set_id: storedAdSet.id,
@@ -109,19 +140,19 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({
-      success: true,
-      creativeId,
-      adId,
-      adSetId,
-      postId,
-      platform,
-      status: 'PAUSED',
+      success: true, creativeId, adId, adSetId, postId, platform, status: 'PAUSED',
       message: 'تم إنشاء الإعلان باستخدام الريل المختار من Meta، وبحالة متوقفة. لن يبدأ الإنفاق حتى توافق على تشغيله من خلال خطوة منفصلة.',
     }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
   } catch (error) {
     const timeout = error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError');
+    if (error instanceof MetaApiError) {
+      return NextResponse.json({
+        error: error.message || 'رفض Meta إنشاء الإعلان.',
+        metaError: error.details,
+      }, { status: 502, headers: { 'Cache-Control': 'no-store' } });
+    }
     return NextResponse.json({
       error: timeout ? 'انتهت مهلة الاتصال بـ Meta. افحص Ads Manager قبل إعادة المحاولة لتجنب إنشاء نسخة مكررة.' : (error instanceof Error ? error.message : 'تعذر إنشاء الإعلان.'),
-    }, { status: timeout ? 504 : 502 });
+    }, { status: timeout ? 504 : 502, headers: { 'Cache-Control': 'no-store' } });
   }
 }
