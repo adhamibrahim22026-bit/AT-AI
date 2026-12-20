@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-const REDIRECT_URI = 'https://at-ai-abrahemjasim2004-2855.vercel.app/api/meta/callback';
+const REDIRECT_URI = process.env.META_REDIRECT_URI || 'https://at-ai-abrahemjasim2004-2855.vercel.app/api/meta/callback';
 export async function GET(request: Request) {
  const supabase = await createClient(); const { data: { user } } = await supabase.auth.getUser();
  if (!user) return NextResponse.redirect(new URL('/login?message=سجّل الدخول أولاً', request.url));
