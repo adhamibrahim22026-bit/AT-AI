@@ -86,7 +86,7 @@ export async function GET() {
       };
     });
 
-    const totals = campaigns.reduce((sum, c) => ({
+    const totals = campaigns.reduce<{ spend: number; impressions: number; clicks: number; reach: number }>((sum, c) => ({
       spend: sum.spend + c.spend,
       impressions: sum.impressions + c.impressions,
       clicks: sum.clicks + c.clicks,
