@@ -54,20 +54,11 @@ export async function GET() {
     const results: Array<{ id: string; platform: 'facebook' | 'instagram'; accountName: string; caption: string; permalink: string | null; thumbnail: string | null; createdAt: string | null; mediaId: string }> = [];
     const warnings: string[] = [];
 
-    await Promise.all(pages.filter(p => /^\d+$/.test(String(p.id || ''))).map(async page => {
-      try {
-        const data = await graph(`${page.id}/published_posts?fields=id,message,created_time,permalink_url,attachments{media_type,media,url,subattachments}&limit=100`, token);
-        for (const post of (data.data || []) as Row[]) {
-          const attachments = (post.attachments as Row | undefined)?.data;
-          const first = Array.isArray(attachments) ? attachments[0] as Row : (post.attachments as Row | undefined);
-          const permalink = typeof post.permalink_url === 'string' ? post.permalink_url : null;
-          if (!(permalink && /\/reel\//i.test(permalink))) continue;
-          const id = String(post.id || '');
-          if (!/^\d+_\d+$/.test(id)) continue;
-          results.push({ id, mediaId: id, platform: 'facebook', accountName: String(page.name || 'Facebook Page'), caption: String(post.message || 'ريلز بدون وصف').slice(0, 240), permalink, thumbnail: previewUrl((first?.media as Row | undefined) || {}), createdAt: typeof post.created_time === 'string' ? post.created_time : null });
-        }
-      } catch { warnings.push(`تعذر قراءة ريلز صفحة ${page.name || page.id}؛ تحقق من صلاحيات الصفحات.`); }
-    }));
+    // Meta's official Page Video Reels edge is write-only; the Page published_posts
+    // edge explicitly does not return Reels. Do not mislabel ordinary Page posts as Reels.
+    if (pages.length > 0) {
+      warnings.push('ريلز Facebook: واجهة Meta الرسمية لا تتيح قراءة قائمة Reels المنشورة للصفحة عبر Graph API حالياً. لذلك لا نعرض منشورات عادية على أنها ريلز. يمكنك اختيار ريلز Instagram من القائمة، أو استخدام معرّف منشور Facebook صالح إذا وفّرته Meta بطريقة أخرى.');
+    }
 
     const igAccounts = [...instagramAccounts];
     for (const page of pages) if (page.instagram?.id && !igAccounts.some(a => a.id === page.instagram?.id)) igAccounts.push(page.instagram);
