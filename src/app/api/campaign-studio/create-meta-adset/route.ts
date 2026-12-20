@@ -124,6 +124,34 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(details, { status: response.status === 400 ? 400 : 502 });
     }
 
+    const { error: saveError } = await supabase.from('meta_ad_sets').insert({
+      workspace_id: workspace.id,
+      campaign_id: campaignId,
+      meta_ad_set_id: result.id,
+      name,
+      objective,
+      country,
+      age_min: ageMin,
+      age_max: ageMax,
+      daily_budget: currencyAmount,
+      currency,
+      status: 'PAUSED',
+    });
+    if (saveError) {
+      return NextResponse.json({
+        success: true,
+        adSetId: result.id,
+        adSetName: name,
+        status: 'PAUSED',
+        currency,
+        dailyBudget: currencyAmount,
+        optimizationGoal: optimizationByObjective[objective],
+        targeting,
+        persistenceWarning: 'تم إنشاء المجموعة في Meta، لكن تعذر حفظ سجلها في At AI. لا تعِد الإنشاء قبل مراجعة Ads Manager.',
+        message: 'تم إنشاء مجموعة الإعلانات بحالة متوقفة. لم يتم إنشاء إعلان أو بدء الإنفاق.',
+      }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
+    }
+
     return NextResponse.json({
       success: true,
       adSetId: result.id,
