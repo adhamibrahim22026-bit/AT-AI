@@ -71,9 +71,9 @@ export default function MetaAdBuildActions({ campaignId, campaignName, objective
     {adSetId && <>
       <p>معرّف مجموعة الإعلانات: <b dir="ltr">{adSetId}</b></p>
       <div className="studioBlock">
-        <h3>اختيار ريلز من حسابات Meta</h3>
-        <p>اجلب الريلز المنشورة من صفحة Facebook وحساب Instagram الاحترافي المرتبط بMeta، ثم اختر الفيديو الذي تريد ترويجه.</p>
-        <button type="button" className="primary studioSubmit" disabled={loadingReels || busy} onClick={loadReels}>{loadingReels ? 'جارٍ جلب الريلز من Meta…' : reels.length ? 'تحديث قائمة الريلز من Meta' : 'اختيار ريلز من Meta'}</button>
+        <h3>اختيار ريلز Instagram من Meta</h3>
+        <p>اجلب ريلز Instagram المنشورة من حساباتك الاحترافية المرتبطة بـ Meta، ثم اختر الفيديو الذي تريد ترويجه. استعراض قائمة Facebook Reels غير متاح عبر Graph API حالياً؛ لن نعرض منشورات Facebook العادية على أنها Reels.</p>
+        <button type="button" className="primary studioSubmit" disabled={loadingReels || busy} onClick={loadReels}>{loadingReels ? 'جارٍ جلب الريلز من Meta…' : reels.length ? 'تحديث قائمة الريلز من Meta' : 'اختيار ريلز Instagram من Meta'}</button>
         {reelWarnings.map((warning, i) => <p className="notice" key={i}>{warning}</p>)}
         {reels.length > 0 && <div className="studioReelGrid">
           {reels.map(reel => <button type="button" key={reel.platform + ':' + reel.id} onClick={() => setSelectedReel(reel)} className={selectedReel?.id === reel.id && selectedReel.platform === reel.platform ? 'studioReel selected' : 'studioReel'} aria-pressed={selectedReel?.id === reel.id && selectedReel.platform === reel.platform}>
@@ -85,7 +85,7 @@ export default function MetaAdBuildActions({ campaignId, campaignName, objective
             {selectedReel?.id === reel.id && selectedReel.platform === reel.platform && <strong>✓ تم الاختيار</strong>}
           </button>)}
         </div>}
-        {!loadingReels && reels.length === 0 && <p>اضغط «اختيار ريلز من Meta» لجلب المحتوى. إذا لم تظهر ريلز، قد تحتاج إلى إعادة ربط Meta ومنح صلاحيات الصفحات وInstagram.</p>}
+        {!loadingReels && reels.length === 0 && <p>اضغط «اختيار ريلز من Meta» لجلب المحتوى. إذا لم تظهر ريلز Instagram، تحقق من صلاحية instagram_basic وربط الحساب الاحترافي بصفحة Meta.</p>}
         {selectedReel && <p className="notice">الريل المختار: {selectedReel.platform === 'facebook' ? 'Facebook' : 'Instagram'} · {selectedReel.accountName}</p>}
         {selectedReel?.permalink && <p><a href={selectedReel.permalink} target="_blank" rel="noreferrer">معاينة الريل على Meta</a></p>}
       </div>
