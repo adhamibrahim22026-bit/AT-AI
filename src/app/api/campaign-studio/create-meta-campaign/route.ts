@@ -81,6 +81,9 @@ export async function POST(request: NextRequest) {
       name,
       objective,
       status: 'PAUSED',
+      // Ad set budgets are used in this flow (not campaign budget optimization).
+      // Meta requires this boolean explicitly when campaign-level budget is not set.
+      is_adset_budget_sharing_enabled: 'false',
       special_ad_categories: JSON.stringify(specialCategory === 'NONE' ? [] : [specialCategory]),
       access_token: token,
     });
