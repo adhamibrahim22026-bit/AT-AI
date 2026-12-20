@@ -62,7 +62,7 @@ export default function MetaAdBuildActions({ campaignId, campaignName, objective
           meta.code !== undefined ? `Meta code: ${meta.code}` : null,
           meta.error_subcode !== undefined ? `Subcode: ${meta.error_subcode}` : null,
           meta.type ? `Type: ${meta.type}` : null,
-          meta.stage ? `Stage: ${meta.stage === 'creative' ? 'إنشاء المادة الإعلانية' : 'إنشاء الإعلان'}` : null,
+          meta.stage ? `Stage: ${meta.stage === 'video_upload' ? 'نقل فيديو Instagram إلى Facebook' : meta.stage === 'creative' ? 'إنشاء المادة الإعلانية' : 'إنشاء الإعلان'}` : null,
           meta.fbtrace_id ? `Trace: ${meta.fbtrace_id}` : null,
         ].filter(Boolean).join(' · ') : '';
         throw new Error([result.error || 'تعذر إنشاء الإعلان.', diagnostic].filter(Boolean).join(' — '));
