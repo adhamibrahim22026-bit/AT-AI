@@ -26,16 +26,15 @@ const optimizationByObjective: Record<string, string> = {
 function metaErrorDetails(error: Record<string, unknown> | undefined) {
   if (!error) return { error: 'رفض Meta إنشاء مجموعة الإعلانات.' };
   const message = typeof error.message === 'string' ? error.message : 'رفض Meta إنشاء مجموعة الإعلانات.';
-  const details = {
-    error: message.slice(0, 500),
-    metaCode: typeof error.code === 'number' ? error.code : undefined,
-    metaSubcode: typeof error.error_subcode === 'number' ? error.error_subcode : undefined,
-    metaType: typeof error.type === 'string' ? error.type : undefined,
-    userTitle: typeof error.error_user_title === 'string' ? error.error_user_title : undefined,
-    userMessage: typeof error.error_user_msg === 'string' ? error.error_user_msg : undefined,
-    traceId: typeof error.fbtrace_id === 'string' ? error.fbtrace_id : undefined,
-  };
-  return Object.fromEntries(Object.entries(details).filter(([, value]) => value !== undefined));
+  const diagnostics = [
+    typeof error.code === 'number' ? `Meta code: ${error.code}` : '',
+    typeof error.error_subcode === 'number' ? `subcode: ${error.error_subcode}` : '',
+    typeof error.type === 'string' ? `type: ${error.type}` : '',
+    typeof error.error_user_title === 'string' ? error.error_user_title : '',
+    typeof error.error_user_msg === 'string' ? error.error_user_msg : '',
+    typeof error.fbtrace_id === 'string' ? `trace: ${error.fbtrace_id}` : '',
+  ].filter(Boolean).join(' · ');
+  return { error: [message, diagnostics].filter(Boolean).join(' — ').slice(0, 700) };
 }
 
 export async function POST(request: NextRequest) {
