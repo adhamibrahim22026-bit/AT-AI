@@ -54,7 +54,19 @@ export default function MetaAdBuildActions({ campaignId, campaignName, objective
     try {
       const response = await fetch('/api/campaign-studio/create-meta-ad', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify({ confirmCreate: true, adSetId, postId: selectedReel.mediaId, platform: selectedReel.platform, name: adName }) });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'تعذر إنشاء الإعلان.');
+      if (!response.ok) {
+        const meta = result.metaError;
+        const diagnostic = meta ? [
+          meta.error_user_title,
+          meta.error_user_msg || meta.message,
+          meta.code !== undefined ? `Meta code: ${meta.code}` : null,
+          meta.error_subcode !== undefined ? `Subcode: ${meta.error_subcode}` : null,
+          meta.type ? `Type: ${meta.type}` : null,
+          meta.stage ? `Stage: ${meta.stage === 'creative' ? 'إنشاء المادة الإعلانية' : 'إنشاء الإعلان'}` : null,
+          meta.fbtrace_id ? `Trace: ${meta.fbtrace_id}` : null,
+        ].filter(Boolean).join(' · ') : '';
+        throw new Error([result.error || 'تعذر إنشاء الإعلان.', diagnostic].filter(Boolean).join(' — '));
+      }
       setAdId(result.adId);
     } catch (e) { setError(e instanceof Error ? e.message : 'حدث خطأ.'); }
     finally { setBusy(false); }
