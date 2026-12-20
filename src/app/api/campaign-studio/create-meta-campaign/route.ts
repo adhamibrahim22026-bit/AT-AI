@@ -95,8 +95,20 @@ export async function POST(request: NextRequest) {
     });
     const result = await response.json();
     if (!response.ok || result?.error || typeof result?.id !== 'string') {
-      const metaMessage = typeof result?.error?.message === 'string' ? result.error.message : 'رفض Meta إنشاء الحملة.';
-      return NextResponse.json({ error: metaMessage.slice(0, 240) }, { status: response.status === 400 ? 400 : 502 });
+      const metaError = result?.error && typeof result.error === 'object' ? result.error : {};
+      const metaMessage = typeof metaError.message === 'string' ? metaError.message : 'رفض Meta إنشاء الحملة.';
+      const diagnostic = [
+        typeof metaError.code === 'number' ? `Meta code: ${metaError.code}` : '',
+        typeof metaError.error_subcode === 'number' ? `subcode: ${metaError.error_subcode}` : '',
+        typeof metaError.type === 'string' ? `type: ${metaError.type}` : '',
+        typeof metaError.error_user_title === 'string' ? metaError.error_user_title : '',
+        typeof metaError.error_user_msg === 'string' ? metaError.error_user_msg : '',
+        typeof metaError.fbtrace_id === 'string' ? `trace: ${metaError.fbtrace_id}` : '',
+      ].filter(Boolean).join(' · ');
+      return NextResponse.json(
+        { error: [metaMessage, diagnostic].filter(Boolean).join(' — ').slice(0, 700) },
+        { status: response.status === 400 ? 400 : 502 },
+      );
     }
 
     return NextResponse.json({
