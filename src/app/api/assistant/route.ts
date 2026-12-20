@@ -60,6 +60,8 @@ export async function POST(request: NextRequest) {
       currency: live.currency,
       period: live.period,
       fetchedAt: live.fetchedAt,
+      aiProvider: generated.provider,
+      aiModel: generated.model,
     }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
   } catch (error) {
     const aborted = error instanceof Error && error.name === 'AbortError';
