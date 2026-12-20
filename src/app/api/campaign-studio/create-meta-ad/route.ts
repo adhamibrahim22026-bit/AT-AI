@@ -14,7 +14,7 @@ type MetaErrorDetails = {
   error_user_msg?: string;
   fbtrace_id?: string;
   http_status: number;
-  stage: 'creative' | 'ad';
+  stage: 'video_upload' | 'creative' | 'ad';
 };
 
 class MetaApiError extends Error {
@@ -36,7 +36,7 @@ function decryptToken(row: Record<string, unknown>, secret: string) {
   ]).toString('utf8');
 }
 
-async function graphCreate(path: string, params: URLSearchParams, version: string, stage: 'creative' | 'ad') {
+async function graphCreate(path: string, params: URLSearchParams, version: string, stage: 'video_upload' | 'creative' | 'ad') {
   const response = await fetch(`https://graph.facebook.com/${version}/${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -60,6 +60,37 @@ async function graphCreate(path: string, params: URLSearchParams, version: strin
     });
   }
   return String(data.id);
+}
+
+async function waitForInstagramVideo(videoId: string, token: string, version: string) {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const url = new URL(`https://graph.facebook.com/${version}/${videoId}`);
+    url.searchParams.set('fields', 'status');
+    url.searchParams.set('access_token', token);
+    const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data?.error) {
+      const e = data?.error || {};
+      throw new MetaApiError({
+        message: typeof e.message === 'string' ? e.message.slice(0, 500) : 'تعذر التحقق من جاهزية فيديو Instagram بعد نقله إلى Facebook.',
+        ...(typeof e.type === 'string' ? { type: e.type } : {}),
+        ...(typeof e.code === 'number' || typeof e.code === 'string' ? { code: e.code } : {}),
+        ...(typeof e.error_subcode === 'number' || typeof e.error_subcode === 'string' ? { error_subcode: e.error_subcode } : {}),
+        ...(typeof e.error_user_title === 'string' ? { error_user_title: e.error_user_title.slice(0, 240) } : {}),
+        ...(typeof e.error_user_msg === 'string' ? { error_user_msg: e.error_user_msg.slice(0, 500) } : {}),
+        ...(typeof e.fbtrace_id === 'string' ? { fbtrace_id: e.fbtrace_id } : {}),
+        http_status: response.status,
+        stage: 'video_upload',
+      });
+    }
+    const videoStatus = String(data?.status?.video_status || '').toLowerCase();
+    if (videoStatus === 'ready') return;
+    if (videoStatus === 'error' || videoStatus === 'expired') {
+      throw new Error('نقلت Meta فيديو Instagram إلى Facebook، لكن معالجة الفيديو فشلت. جرّب ريل آخر أو أعد المحاولة لاحقاً.');
+    }
+    if (attempt < 7) await new Promise(resolve => setTimeout(resolve, 2000));
+  }
+  throw new Error('تم إرسال فيديو Instagram إلى مكتبة فيديوهات Facebook، لكنه لم يصبح جاهزاً بعد. انتظر قليلاً ثم أعد المحاولة؛ لن يتم إنشاء إعلان قبل اكتمال المعالجة.');
 }
 
 export async function POST(request: NextRequest) {
@@ -108,6 +139,20 @@ export async function POST(request: NextRequest) {
     if (!/^\d+$/.test(accountId)) return NextResponse.json({ error: 'معرّف الحساب الإعلاني غير صالح.' }, { status: 409 });
     const version = process.env.META_API_VERSION || 'v26.0';
 
+    let uploadedInstagramVideoId: string | null = null;
+    if (platform === 'instagram') {
+      // Meta requires an existing Instagram video/Reel to be copied into the ad account's
+      // Facebook video library before the original Instagram media can be used by a creative.
+      const uploadParams = new URLSearchParams({
+        source_instagram_media_id: postId,
+        name: `${name} - Instagram Reel`,
+        title: name.slice(0, 240),
+        access_token: token,
+      });
+      uploadedInstagramVideoId = await graphCreate(`act_${accountId}/advideos`, uploadParams, version, 'video_upload');
+      await waitForInstagramVideo(uploadedInstagramVideoId, token, version);
+    }
+
     const creativeParams = new URLSearchParams({ name: `${name} - Creative`, access_token: token });
     if (platform === 'instagram') creativeParams.set('source_instagram_media_id', postId);
     else creativeParams.set('object_story_id', postId);
@@ -133,7 +178,7 @@ export async function POST(request: NextRequest) {
     });
     if (saveAdError) {
       return NextResponse.json({
-        success: true, creativeId, adId, adSetId, postId, platform, status: 'PAUSED',
+        success: true, creativeId, adId, adSetId, postId, platform, ...(uploadedInstagramVideoId ? { uploadedInstagramVideoId } : {}), status: 'PAUSED',
         persistenceWarning: 'تم إنشاء الإعلان في Meta، لكن تعذر حفظ سجل الإعلان في At AI. لا تعِد الإنشاء قبل مراجعة Ads Manager.',
         message: 'تم إنشاء الإعلان بحالة متوقفة ولم يبدأ الإنفاق.',
       }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
