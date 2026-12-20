@@ -82,7 +82,7 @@ export default function CampaignStudioForm() {
         <section className="studioBlock"><h3>النصوص الإعلانية</h3>{(plan.adCopies || []).map((ad,i)=><article className="copyCard" key={i}><b>{ad.label || `النسخة ${i+1}`}</b><p>{ad.primaryText}</p><strong>{ad.headline}</strong><small>{ad.description}</small><span>الدعوة للإجراء: {ad.callToAction}</span></article>)}</section>
         <section className="studioBlock"><h3>أفكار الصور والفيديو</h3>{(plan.creatives || []).map((c,i)=><article className="copyCard" key={i}><b>{c.format}</b><p>{c.concept}</p><small>{c.prompt}</small></article>)}</section>
         <section className="studioBlock"><h3>اختبارات مقترحة</h3><ul>{(plan.tests || []).map((v,i)=><li key={i}>{v}</li>)}</ul></section>
-        <section className="studioBlock"><h3>ملاحظات وسياسات</h3><ul>{(plan.risks || []).map((v,i)=><li>{v}</li>)}</ul></section>
+        <section className="studioBlock"><h3>ملاحظات وسياسات</h3><ul>{(plan.risks || []).map((v,i)=><li key={i}>{v}</li>)}</ul></section>
         <section className="studioBlock"><h3>قائمة ما قبل الإطلاق</h3><ul>{(plan.launchChecklist || []).map((v,i)=><li key={i}>{v}</li>)}</ul></section>
         <div className="notice">لم يتم إنشاء الحملة أو إرسال أي شيء إلى Meta. المرحلة التالية هي ربط المسودة بحسابك ثم معاينة إعدادات Meta قبل طلب موافقتك على النشر.</div>
       </>}
