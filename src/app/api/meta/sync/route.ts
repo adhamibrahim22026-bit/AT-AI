@@ -1,13 +1,15 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { resolveWorkspace, hasWorkspaceRole } from '@/lib/workspace';
 const API_VERSION = process.env.META_API_VERSION || 'v26.0';
 function decryptToken(row: any, secret: string) { const key = Buffer.from(hkdfSync('sha256', Buffer.from(secret), Buffer.from('at-ai-meta-token-v1'), Buffer.from('aes-256-gcm'), 32)); const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(row.token_iv, 'base64')); decipher.setAuthTag(Buffer.from(row.token_auth_tag, 'base64')); return Buffer.concat([decipher.update(Buffer.from(row.encrypted_access_token, 'base64')), decipher.final()]).toString('utf8'); }
 function encryptToken(token: string, secret: string) { const key = Buffer.from(hkdfSync('sha256', Buffer.from(secret), Buffer.from('at-ai-meta-token-v1'), Buffer.from('aes-256-gcm'), 32)); const iv = randomBytes(12); const cipher = createCipheriv('aes-256-gcm', key, iv); const ciphertext = Buffer.concat([cipher.update(token, 'utf8'), cipher.final()]); return { encrypted_access_token: ciphertext.toString('base64'), token_iv: iv.toString('base64'), token_auth_tag: cipher.getAuthTag().toString('base64') }; }
 async function graph(path: string, token: string) { const url = new URL(`https://graph.facebook.com/${API_VERSION}/${path}`); url.searchParams.set('access_token', token); const response = await fetch(url, { cache: 'no-store' }); const data = await response.json(); if (!response.ok || data.error) throw new Error(data.error?.message || 'Meta API request failed'); return data; }
 export async function POST(request: NextRequest) {
  const supabase = await createClient(); const { data: { user } } = await supabase.auth.getUser(); if (!user) return NextResponse.redirect(new URL('/login', request.url), 303);
- const { data: workspace } = await supabase.from('workspaces').select('id').eq('owner_id', user.id).limit(1).maybeSingle(); if (!workspace) return NextResponse.redirect(new URL('/dashboard?error=no_workspace', request.url), 303);
+ const workspaceContext = await resolveWorkspace(supabase, user.id);
+    const workspace = workspaceContext?.workspace; if (!workspace) return NextResponse.redirect(new URL('/dashboard?error=no_workspace', request.url), 303);
  const { data: connection } = await supabase.from('meta_connections').select('*').eq('workspace_id', workspace.id).eq('status', 'connected').order('created_at', { ascending: false }).limit(1).maybeSingle();
  if (!connection) return NextResponse.redirect(new URL('/dashboard?error=no_meta_token', request.url), 303);
  try {
