@@ -9,7 +9,7 @@ async function graph(path: string, token: string) { const url = new URL(`https:/
 export async function POST(request: NextRequest) {
  const supabase = await createClient(); const { data: { user } } = await supabase.auth.getUser(); if (!user) return NextResponse.redirect(new URL('/login', request.url), 303);
  const workspaceContext = await resolveWorkspace(supabase, user.id);
-    const workspace = workspaceContext?.workspace; if (!workspace) return NextResponse.redirect(new URL('/dashboard?error=no_workspace', request.url), 303);
+    const workspace = workspaceContext?.workspace; if (!workspace) return NextResponse.redirect(new URL('/dashboard?error=no_workspace', request.url), 303); if (!hasWorkspaceRole(workspaceContext.role, 'manager')) return NextResponse.redirect(new URL('/dashboard?error=forbidden', request.url), 303);
  const { data: connection } = await supabase.from('meta_connections').select('*').eq('workspace_id', workspace.id).eq('status', 'connected').order('created_at', { ascending: false }).limit(1).maybeSingle();
  if (!connection) return NextResponse.redirect(new URL('/dashboard?error=no_meta_token', request.url), 303);
  try {
