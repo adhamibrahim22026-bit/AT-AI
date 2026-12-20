@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
     const ageMin = Number(body?.ageMin ?? 18);
     const ageMax = Number(body?.ageMax ?? 65);
 
-    if (!/^\\d{8,30}$/.test(campaignId) || !name || !/^[A-Z]{2}$/.test(country) ||
+    if (!/^\d{8,30}$/.test(campaignId) || !name || !/^[A-Z]{2}$/.test(country) ||
         !Number.isFinite(currencyAmount) || currencyAmount <= 0 || currencyAmount > 10000 ||
         !optimizationByObjective[objective] || !Number.isInteger(ageMin) || !Number.isInteger(ageMax) ||
         ageMin < 18 || ageMax > 65 || ageMin > ageMax) {
@@ -85,7 +85,7 @@ export async function POST(request: NextRequest) {
     catch { return NextResponse.json({ error: 'تعذر فك تشفير رمز Meta. تحقق من مفتاح التشفير أو أعد الربط.' }, { status: 409 }); }
 
     const accountId = String(connection.meta_account_id || '').replace(/^act_/, '');
-    if (!/^\\d+$/.test(accountId)) return NextResponse.json({ error: 'معرّف الحساب الإعلاني غير صالح.' }, { status: 409 });
+    if (!/^\d+$/.test(accountId)) return NextResponse.json({ error: 'معرّف الحساب الإعلاني غير صالح.' }, { status: 409 });
 
     const zeroDecimal = new Set(['BIF','CLP','DJF','GNF','ISK','JPY','KMF','KRW','PYG','RWF','UGX','VND','VUV','XAF','XOF','XPF']);
     const threeDecimal = new Set(['BHD','IQD','JOD','KWD','LYD','OMR','TND']);
