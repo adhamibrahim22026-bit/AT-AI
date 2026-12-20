@@ -24,7 +24,8 @@ export async function GET(request: NextRequest) {
   const selected = adAccounts.find((a: any) => String(a.account_id) === '957639872641956' || String(a.id) === 'act_957639872641956') || adAccounts[0];
   let { data: workspace } = await supabase.from('workspaces').select('id,name').eq('owner_id', user.id).limit(1).maybeSingle();
   if (!workspace) { const created = await supabase.from('workspaces').insert({ name: 'مساحة الثوب الراقي', owner_id: user.id }).select('id,name').single(); if (created.error || !created.data) throw new Error('تعذر إنشاء مساحة العمل.'); workspace = created.data; }
-  const tokenFields = encryptToken(token, appSecret);
+  const tokenEncryptionKey = process.env.META_TOKEN_ENCRYPTION_KEY || appSecret;
+  const tokenFields = encryptToken(token, tokenEncryptionKey);
   const expiresAt = new Date(Date.now() + Number(longData.expires_in || shortData.expires_in || 3600) * 1000).toISOString();
   const saved = await supabase.from('meta_connections').upsert({ workspace_id: workspace.id, connected_by: user.id, meta_user_id: me.id, account_name: `${me.name || 'Meta'} · ${selected.name}`, currency: String(selected.currency || 'USD'), meta_account_id: String(selected.account_id || String(selected.id).replace(/^act_/, '')), status: 'connected', token_expires_at: expiresAt, granted_scopes: ['ads_management','ads_read','business_management','pages_show_list','pages_read_engagement','instagram_basic'], meta_assets: { ad_accounts: adAccounts.map((a: any) => ({ id: a.id, account_id: a.account_id, name: a.name, currency: a.currency, account_status: a.account_status })), pages: pageAssets, instagram_accounts: pageAssets.filter((p: any) => p.instagram).map((p: any) => p.instagram) } }, { onConflict: 'workspace_id,meta_user_id' }).select('id').single();
   if (saved.error || !saved.data) throw new Error('تمت مصادقة Meta لكن تعذر حفظ الاتصال في مساحة العمل.');
