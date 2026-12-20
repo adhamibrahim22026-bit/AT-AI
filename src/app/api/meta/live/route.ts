@@ -43,13 +43,15 @@ export async function GET() {
 
     const { data: connection, error: connectionError } = await supabase
       .from('meta_connections')
-      .select('id,account_name,meta_account_id,status,token_expires_at,currency,encrypted_access_token,token_iv,token_auth_tag')
+      .select('id,account_name,meta_account_id,status,token_expires_at,currency')
       .eq('workspace_id', workspace.id).eq('status', 'connected')
       .order('created_at', { ascending: false }).limit(1).maybeSingle();
 
     if (connectionError || !connection) return NextResponse.json({ error: 'لا يوجد حساب Meta متصل.' }, { status: 404 });
-    if (!connection.encrypted_access_token || !connection.token_iv || !connection.token_auth_tag) {
-      return NextResponse.json({ error: 'بيانات اتصال Meta غير مكتملة. أعد ربط الحساب.' }, { status: 409 });
+    const { data: tokenRows, error: tokenError } = await supabase.rpc('get_meta_token', { p_meta_connection_id: connection.id });
+    const tokenRow = Array.isArray(tokenRows) ? tokenRows[0] : tokenRows;
+    if (tokenError || !tokenRow) {
+      return NextResponse.json({ error: 'لم يتم العثور على رمز Meta داخل الخزنة الآمنة. أعد ربط الحساب.' }, { status: 409 });
     }
     const secret = process.env.META_APP_SECRET;
     if (!secret) return NextResponse.json({ error: 'إعداد META_APP_SECRET مفقود على الخادم.' }, { status: 503 });
@@ -57,7 +59,7 @@ export async function GET() {
       return NextResponse.json({ error: 'انتهت صلاحية ربط Meta. أعد ربط الحساب.' }, { status: 401 });
     }
 
-    const token = decryptToken(connection as unknown as MetaRow, secret);
+    const token = decryptToken(tokenRow as MetaRow, secret);
     const accountId = String(connection.meta_account_id || '').replace(/^act_/, '');
     if (!accountId) return NextResponse.json({ error: 'لم يتم تحديد الحساب الإعلاني.' }, { status: 409 });
 
