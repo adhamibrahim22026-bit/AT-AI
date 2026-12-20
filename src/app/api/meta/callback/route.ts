@@ -26,8 +26,16 @@ export async function GET(request: NextRequest) {
   if (!workspace) { const created = await supabase.from('workspaces').insert({ name: 'مساحة الثوب الراقي', owner_id: user.id }).select('id,name').single(); if (created.error || !created.data) throw new Error('تعذر إنشاء مساحة العمل.'); workspace = created.data; }
   const tokenFields = encryptToken(token, appSecret);
   const expiresAt = new Date(Date.now() + Number(longData.expires_in || shortData.expires_in || 3600) * 1000).toISOString();
-  const saved = await supabase.from('meta_connections').upsert({ workspace_id: workspace.id, connected_by: user.id, meta_user_id: me.id, account_name: `${me.name || 'Meta'} · ${selected.name}`, currency: String(selected.currency || 'USD'), meta_account_id: String(selected.account_id || String(selected.id).replace(/^act_/, '')), status: 'connected', token_expires_at: expiresAt, granted_scopes: ['ads_management','ads_read','business_management','pages_show_list','pages_read_engagement','instagram_basic'], meta_assets: { ad_accounts: adAccounts.map((a: any) => ({ id: a.id, account_id: a.account_id, name: a.name, currency: a.currency, account_status: a.account_status })), pages: pageAssets, instagram_accounts: pageAssets.filter((p: any) => p.instagram).map((p: any) => p.instagram) }, ...tokenFields }, { onConflict: 'workspace_id,meta_user_id' });
-  if (saved.error) throw new Error('تمت مصادقة Meta لكن تعذر حفظ الاتصال في مساحة العمل.');
+  const saved = await supabase.from('meta_connections').upsert({ workspace_id: workspace.id, connected_by: user.id, meta_user_id: me.id, account_name: `${me.name || 'Meta'} · ${selected.name}`, currency: String(selected.currency || 'USD'), meta_account_id: String(selected.account_id || String(selected.id).replace(/^act_/, '')), status: 'connected', token_expires_at: expiresAt, granted_scopes: ['ads_management','ads_read','business_management','pages_show_list','pages_read_engagement','instagram_basic'], meta_assets: { ad_accounts: adAccounts.map((a: any) => ({ id: a.id, account_id: a.account_id, name: a.name, currency: a.currency, account_status: a.account_status })), pages: pageAssets, instagram_accounts: pageAssets.filter((p: any) => p.instagram).map((p: any) => p.instagram) }, { onConflict: 'workspace_id,meta_user_id' }).select('id').single();
+  if (saved.error || !saved.data) throw new Error('تمت مصادقة Meta لكن تعذر حفظ الاتصال في مساحة العمل.');
+  const tokenSaved = await supabase.rpc('save_meta_token', {
+    p_meta_connection_id: saved.data.id,
+    p_encrypted_access_token: tokenFields.encrypted_access_token,
+    p_token_iv: tokenFields.token_iv,
+    p_token_auth_tag: tokenFields.token_auth_tag,
+    p_token_expires_at: expiresAt,
+  });
+  if (tokenSaved.error) throw new Error('تم ربط Meta لكن تعذر حفظ الرمز داخل الخزنة الآمنة.');
   return clean(new URL('/dashboard?connected=meta', request.url));
  } catch (error) { const message = error instanceof Error ? error.message : 'حدث خطأ أثناء ربط Meta.'; const target = new URL('/dashboard', request.url); target.searchParams.set('error', 'meta_callback'); target.searchParams.set('detail', message.slice(0, 140)); return clean(target); }
 }
