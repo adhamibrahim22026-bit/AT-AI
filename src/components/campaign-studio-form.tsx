@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import MetaAdBuildActions from '@/components/meta-ad-build-actions';
 
 type Plan = {
   campaignName?: string;
@@ -121,6 +122,7 @@ export default function CampaignStudioForm() {
           <button type="button" className="primary studioSubmit" onClick={createPausedCampaign} disabled={creatingMeta}>{creatingMeta ? "جارٍ إنشاء الحملة المتوقفة…" : "إنشاء حملة متوقفة في Meta"}</button>
           {metaError && <div className="notice">{metaError}</div>}
           {metaResult && <div className="notice"><b>تم إنشاء الحملة وهي متوقفة.</b><p>{metaResult.message}</p><p>Campaign ID: <span dir="ltr">{metaResult.campaignId}</span></p></div>}
+          {metaResult && <MetaAdBuildActions campaignId={metaResult.campaignId} campaignName={metaResult.campaignName} objective={objective} />}
         </section>
       </>}
     </section>
