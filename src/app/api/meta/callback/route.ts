@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
   const [me, accounts] = await Promise.all([graph('me?fields=id,name', token), graph('me/adaccounts?fields=id,name,account_id,account_status,currency&limit=100', token)]);
   const adAccounts = accounts.data || []; if (!adAccounts.length) throw new Error('لم نعثر على حساب إعلاني متاح لهذا المستخدم.');
   const selected = adAccounts.find((a: any) => String(a.account_id) === '957639872641956' || String(a.id) === 'act_957639872641956') || adAccounts[0];
-  let { data: workspace } = await supabase.from('workspaces').select('id,name').limit(1).maybeSingle();
+  let { data: workspace } = await supabase.from('workspaces').select('id,name').eq('owner_id', user.id).limit(1).maybeSingle();
   if (!workspace) { const created = await supabase.from('workspaces').insert({ name: 'مساحة الثوب الراقي', owner_id: user.id }).select('id,name').single(); if (created.error || !created.data) throw new Error('تعذر إنشاء مساحة العمل.'); workspace = created.data; }
   const tokenFields = encryptToken(token, appSecret);
   const expiresAt = new Date(Date.now() + Number(longData.expires_in || shortData.expires_in || 3600) * 1000).toISOString();
