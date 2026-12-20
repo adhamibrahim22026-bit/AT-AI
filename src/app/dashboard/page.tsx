@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 const nav=[['▦','نظرة عامة','#overview'],['▤','الحملات','#campaigns'],['◎','الحسابات المتصلة','#accounts'],['▥','التحليلات','#analytics'],['✦','مساعد At AI','#assistant']];
 export default async function Dashboard({searchParams}:{searchParams:Promise<{connected?:string;synced?:string;error?:string;detail?:string}>}) {
  const params=await searchParams; const supabase=await createClient(); const {data:{user}}=await supabase.auth.getUser(); if(!user) redirect('/login');
- let {data:workspace}=await supabase.from('workspaces').select('id,name').limit(1).maybeSingle();
+ let {data:workspace}=await supabase.from('workspaces').select('id,name').eq('owner_id',user.id).limit(1).maybeSingle();
  if(!workspace){const created=await supabase.from('workspaces').insert({name:'مساحة الثوب الراقي',owner_id:user.id}).select('id,name').single(); if(!created.error) workspace=created.data;}
  const {data:connections}=workspace?await supabase.from('meta_connections').select('id,account_name,meta_account_id,status,token_expires_at,created_at').eq('workspace_id',workspace.id).order('created_at',{ascending:false}):{data:[]};
  const {data:campaigns}=workspace?await supabase.from('campaigns').select('id,name,status,objective,spend,impressions,clicks,reach,ctr,cpc,cpm,currency').eq('workspace_id',workspace.id).order('updated_at',{ascending:false}).limit(100):{data:[]};
