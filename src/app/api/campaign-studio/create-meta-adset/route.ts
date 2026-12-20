@@ -23,6 +23,21 @@ const optimizationByObjective: Record<string, string> = {
   sales: 'OFFSITE_CONVERSIONS',
 };
 
+function metaErrorDetails(error: Record<string, unknown> | undefined) {
+  if (!error) return { error: 'رفض Meta إنشاء مجموعة الإعلانات.' };
+  const message = typeof error.message === 'string' ? error.message : 'رفض Meta إنشاء مجموعة الإعلانات.';
+  const details = {
+    error: message.slice(0, 500),
+    metaCode: typeof error.code === 'number' ? error.code : undefined,
+    metaSubcode: typeof error.error_subcode === 'number' ? error.error_subcode : undefined,
+    metaType: typeof error.type === 'string' ? error.type : undefined,
+    userTitle: typeof error.error_user_title === 'string' ? error.error_user_title : undefined,
+    userMessage: typeof error.error_user_msg === 'string' ? error.error_user_msg : undefined,
+    traceId: typeof error.fbtrace_id === 'string' ? error.fbtrace_id : undefined,
+  };
+  return Object.fromEntries(Object.entries(details).filter(([, value]) => value !== undefined));
+}
+
 export async function POST(request: NextRequest) {
   try {
     const supabase = await createClient();
@@ -40,7 +55,7 @@ export async function POST(request: NextRequest) {
     const ageMin = Number(body?.ageMin ?? 18);
     const ageMax = Number(body?.ageMax ?? 65);
 
-    if (!/^\d{8,30}$/.test(campaignId) || !name || !/^[A-Z]{2}$/.test(country) ||
+    if (!/^\\d{8,30}$/.test(campaignId) || !name || !/^[A-Z]{2}$/.test(country) ||
         !Number.isFinite(currencyAmount) || currencyAmount <= 0 || currencyAmount > 10000 ||
         !optimizationByObjective[objective] || !Number.isInteger(ageMin) || !Number.isInteger(ageMax) ||
         ageMin < 18 || ageMax > 65 || ageMin > ageMax) {
@@ -71,7 +86,7 @@ export async function POST(request: NextRequest) {
     catch { return NextResponse.json({ error: 'تعذر فك تشفير رمز Meta. تحقق من مفتاح التشفير أو أعد الربط.' }, { status: 409 }); }
 
     const accountId = String(connection.meta_account_id || '').replace(/^act_/, '');
-    if (!/^\d+$/.test(accountId)) return NextResponse.json({ error: 'معرّف الحساب الإعلاني غير صالح.' }, { status: 409 });
+    if (!/^\\d+$/.test(accountId)) return NextResponse.json({ error: 'معرّف الحساب الإعلاني غير صالح.' }, { status: 409 });
 
     const zeroDecimal = new Set(['BIF','CLP','DJF','GNF','ISK','JPY','KMF','KRW','PYG','RWF','UGX','VND','VUV','XAF','XOF','XPF']);
     const threeDecimal = new Set(['BHD','IQD','JOD','KWD','LYD','OMR','TND']);
@@ -106,8 +121,8 @@ export async function POST(request: NextRequest) {
     });
     const result = await response.json();
     if (!response.ok || result?.error || typeof result?.id !== 'string') {
-      const message = typeof result?.error?.message === 'string' ? result.error.message : 'رفض Meta إنشاء مجموعة الإعلانات.';
-      return NextResponse.json({ error: message.slice(0, 240) }, { status: response.status === 400 ? 400 : 502 });
+      const details = metaErrorDetails(result?.error);
+      return NextResponse.json(details, { status: response.status === 400 ? 400 : 502 });
     }
 
     return NextResponse.json({
