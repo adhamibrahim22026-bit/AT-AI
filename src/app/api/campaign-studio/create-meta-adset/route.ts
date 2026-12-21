@@ -53,11 +53,12 @@ export async function POST(request: NextRequest) {
     const currencyAmount = Number(body?.dailyBudget);
     const objective = typeof body?.objective === 'string' ? body.objective : '';
     const ageMin = Number(body?.ageMin ?? 18);
-    const ageMax = Number(body?.ageMax ?? 65);\n    const pageId = typeof body?.pageId === 'string' ? body.pageId : '';
+    const ageMax = Number(body?.ageMax ?? 65);
+    const pageId = typeof body?.pageId === 'string' ? body.pageId : '';
 
     if (!/^\d{8,30}$/.test(campaignId) || !name || !/^[A-Z]{2}$/.test(country) ||
         !Number.isFinite(currencyAmount) || currencyAmount <= 0 || currencyAmount > 10000 ||
-        !optimizationByObjective[objective] || !/^\\d{5,30}$/.test(pageId) || !Number.isInteger(ageMin) || !Number.isInteger(ageMax) ||
+        !optimizationByObjective[objective] || !/^\d{5,30}$/.test(pageId) || !Number.isInteger(ageMin) || !Number.isInteger(ageMax) ||
         ageMin < 18 || ageMax > 65 || ageMin > ageMax) {
       return NextResponse.json({ error: 'تحقق من اسم المجموعة والبلد والميزانية والعمر والهدف.' }, { status: 400 });
     }
@@ -100,8 +101,31 @@ export async function POST(request: NextRequest) {
     if (!pages.length) {
       return NextResponse.json({ error: 'لا توجد صفحة Facebook مرتبطة بحساب Meta. اربط صفحة Facebook ثم أعد المحاولة؛ تحتاج مجموعة الإعلانات إلى كائن ترويج (Promoted Object).' }, { status: 409 });
     }
-    // A Page is the promoted object for traffic, awareness, engagement/messages and lead campaigns.
-    const promotedObject: Record<string, string> = { page_id: String(pages[0].id) };
+    const selectedPage = pages.find((page) => String(page.id) === pageId);
+    if (!selectedPage) return NextResponse.json({ error: 'الصفحة المختارة غير مرتبطة بمساحة العمل. حدّث أصول Meta واختر صفحة صحيحة.' }, { status: 409 });
+
+    const version = process.env.META_API_VERSION || 'v26.0';
+    const accountCheckUrl = new URL(`https://graph.facebook.com/${version}/act_${accountId}`);
+    accountCheckUrl.searchParams.set('fields', 'account_status,currency');
+    accountCheckUrl.searchParams.set('access_token', token);
+    const accountCheckResponse = await fetch(accountCheckUrl, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+    const accountCheck = await accountCheckResponse.json().catch(() => ({}));
+    if (!accountCheckResponse.ok || accountCheck?.error) return NextResponse.json({ error: 'تعذر التحقق من حالة الحساب الإعلاني وصلاحيته.' }, { status: 502 });
+    if (accountCheck.account_status !== 1) return NextResponse.json({ error: 'الحساب الإعلاني غير نشط أو مقيّد في Meta. لا يمكن إنشاء مجموعة إعلانات.' }, { status: 409 });
+    if (accountCheck.currency && String(accountCheck.currency).toUpperCase() !== currency) return NextResponse.json({ error: 'عملة الاتصال المحفوظة لا تطابق عملة حساب Meta. أعد مزامنة الحساب قبل المتابعة.' }, { status: 409 });
+
+    const campaignCheckUrl = new URL(`https://graph.facebook.com/${version}/${campaignId}`);
+    campaignCheckUrl.searchParams.set('fields', 'id,account_id,objective,status');
+    campaignCheckUrl.searchParams.set('access_token', token);
+    const campaignCheckResponse = await fetch(campaignCheckUrl, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+    const campaignCheck = await campaignCheckResponse.json().catch(() => ({}));
+    if (!campaignCheckResponse.ok || campaignCheck?.error || !campaignCheck?.id) return NextResponse.json({ error: 'الحملة غير موجودة أو لا يمكن الوصول إليها في حساب Meta.' }, { status: 409 });
+    if (String(campaignCheck.account_id || '').replace(/^act_/, '') !== accountId) return NextResponse.json({ error: 'الحملة لا تتبع الحساب الإعلاني المتصل.' }, { status: 409 });
+    if (campaignCheck.status !== 'PAUSED') return NextResponse.json({ error: 'الحملة ليست متوقفة. أوقفها في Meta قبل إضافة مجموعة جديدة من AT AI.' }, { status: 409 });
+    const expectedObjective: Record<string, string> = { traffic: 'OUTCOME_TRAFFIC', awareness: 'OUTCOME_AWARENESS', messages: 'OUTCOME_ENGAGEMENT', leads: 'OUTCOME_LEADS', sales: 'OUTCOME_SALES' };
+    if (campaignCheck.objective && campaignCheck.objective !== expectedObjective[objective]) return NextResponse.json({ error: 'هدف الحملة لا يطابق هدف مجموعة الإعلانات.' }, { status: 409 });
+
+    const promotedObject: Record<string, string> = { page_id: pageId };
     if (objective === 'sales') {
       const pixelUrl = new URL(`https://graph.facebook.com/${process.env.META_API_VERSION || 'v26.0'}/act_${accountId}/adspixels`);
       pixelUrl.searchParams.set('fields', 'id,name');
@@ -140,7 +164,6 @@ export async function POST(request: NextRequest) {
       access_token: token,
     });
 
-    const version = process.env.META_API_VERSION || 'v26.0';
     const response = await fetch(`https://graph.facebook.com/${version}/act_${accountId}/adsets`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
