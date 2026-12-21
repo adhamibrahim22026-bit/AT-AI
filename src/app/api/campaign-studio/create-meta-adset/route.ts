@@ -53,11 +53,11 @@ export async function POST(request: NextRequest) {
     const currencyAmount = Number(body?.dailyBudget);
     const objective = typeof body?.objective === 'string' ? body.objective : '';
     const ageMin = Number(body?.ageMin ?? 18);
-    const ageMax = Number(body?.ageMax ?? 65);
+    const ageMax = Number(body?.ageMax ?? 65);\n    const pageId = typeof body?.pageId === 'string' ? body.pageId : '';
 
     if (!/^\d{8,30}$/.test(campaignId) || !name || !/^[A-Z]{2}$/.test(country) ||
         !Number.isFinite(currencyAmount) || currencyAmount <= 0 || currencyAmount > 10000 ||
-        !optimizationByObjective[objective] || !Number.isInteger(ageMin) || !Number.isInteger(ageMax) ||
+        !optimizationByObjective[objective] || !/^\\d{5,30}$/.test(pageId) || !Number.isInteger(ageMin) || !Number.isInteger(ageMax) ||
         ageMin < 18 || ageMax > 65 || ageMin > ageMax) {
       return NextResponse.json({ error: 'تحقق من اسم المجموعة والبلد والميزانية والعمر والهدف.' }, { status: 400 });
     }
