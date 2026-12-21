@@ -34,10 +34,25 @@ export async function GET() {
     const accountId = String(connection.meta_account_id || '').replace(/^act_/, '');
     const account = (Array.isArray(assets.ad_accounts) ? assets.ad_accounts : []).find((item) =>
       String(item.account_id || item.id || '').replace(/^act_/, '') === accountId);
+    const version = process.env.META_API_VERSION || 'v26.0';
+    const pixelUrl = new URL(`https://graph.facebook.com/${version}/act_${accountId}/adspixels`);
+    pixelUrl.searchParams.set('fields', 'id,name');
+    pixelUrl.searchParams.set('access_token', token);
+    const pixelResponse = await fetch(pixelUrl, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+    const pixelData = await pixelResponse.json().catch(() => ({}));
+    const pixels = pixelResponse.ok && !pixelData?.error && Array.isArray(pixelData.data)
+      ? pixelData.data.filter((pixel: { id?: string }) => /^\d+$/.test(String(pixel.id || '')))
+          .map((pixel: { id?: string; name?: string }) => ({ id: String(pixel.id), name: String(pixel.name || 'Meta Pixel') }))
+      : [];
+    const pixelWarning = pixelResponse.ok && !pixelData?.error ? [] : ['تعذر قراءة Meta Pixel. تحقق من صلاحية ads_read وإمكانية الوصول إلى الحساب الإعلاني.'];
     return NextResponse.json({
       account: { id: accountId, name: account?.name || connection.account_name || 'Meta Ad Account', currency: connection.currency || account?.currency || 'USD', status: account?.account_status ?? null },
       pages,
-      warnings: pages.length ? [] : ['لم يتم العثور على صفحات Facebook ضمن الأصول المحفوظة. أعد ربط Meta بعد منح صلاحية pages_show_list.'],
+      pixels,
+      warnings: [
+        ...(pages.length ? [] : ['لم يتم العثور على صفحات Facebook ضمن الأصول المحفوظة. أعد ربط Meta بعد منح صلاحية pages_show_list.']),
+        ...pixelWarning,
+      ],
     }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
   } catch {
     return NextResponse.json({ error: 'تعذر تحميل أصول Meta.' }, { status: 500 });
