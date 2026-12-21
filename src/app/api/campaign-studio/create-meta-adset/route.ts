@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
     const dailyBudgetMinor = Math.round(currencyAmount * (10 ** decimals));
 
     const assets = (connection.meta_assets || {}) as { pages?: Array<{ id?: string; name?: string; instagram?: { id?: string } | null }> };
-    const pages = Array.isArray(assets.pages) ? assets.pages.filter((page) => /^\\d+$/.test(String(page.id || ''))) : [];
+    const pages = Array.isArray(assets.pages) ? assets.pages.filter((page) => /^\d+$/.test(String(page.id || ''))) : [];
     if (!pages.length) {
       return NextResponse.json({ error: 'لا توجد صفحة Facebook مرتبطة بحساب Meta. اربط صفحة Facebook ثم أعد المحاولة؛ تحتاج مجموعة الإعلانات إلى كائن ترويج (Promoted Object).' }, { status: 409 });
     }
@@ -112,7 +112,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'تعذر التحقق من Meta Pixel لحملة المبيعات. تحقق من صلاحية ads_read وربط Pixel بالحساب الإعلاني.' }, { status: 502 });
       }
       const pixels = Array.isArray(pixelData.data) ? pixelData.data as Array<{ id?: string; name?: string }> : [];
-      if (pixels.length !== 1 || !/^\\d+$/.test(String(pixels[0]?.id || ''))) {
+      if (pixels.length !== 1 || !/^\d+$/.test(String(pixels[0]?.id || ''))) {
         return NextResponse.json({ error: pixels.length ? 'يوجد أكثر من Meta Pixel. يجب اختيار Pixel الصحيح قبل إنشاء مجموعة المبيعات.' : 'حملة المبيعات تحتاج Meta Pixel مرتبطاً بالحساب الإعلاني. أنشئ أو اربط Pixel أولاً، أو اختر هدفاً آخر.' }, { status: 409 });
       }
       promotedObject.pixel_id = String(pixels[0].id);
