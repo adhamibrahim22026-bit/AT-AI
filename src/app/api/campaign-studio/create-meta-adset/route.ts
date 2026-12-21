@@ -55,6 +55,7 @@ export async function POST(request: NextRequest) {
     const ageMin = Number(body?.ageMin ?? 18);
     const ageMax = Number(body?.ageMax ?? 65);
     const pageId = typeof body?.pageId === 'string' ? body.pageId : '';
+    const pixelId = typeof body?.pixelId === 'string' ? body.pixelId : '';
 
     if (!/^\d{8,30}$/.test(campaignId) || !name || !/^[A-Z]{2}$/.test(country) ||
         !Number.isFinite(currencyAmount) || currencyAmount <= 0 || currencyAmount > 10000 ||
@@ -136,10 +137,10 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'تعذر التحقق من Meta Pixel لحملة المبيعات. تحقق من صلاحية ads_read وربط Pixel بالحساب الإعلاني.' }, { status: 502 });
       }
       const pixels = Array.isArray(pixelData.data) ? pixelData.data as Array<{ id?: string; name?: string }> : [];
-      if (pixels.length !== 1 || !/^\d+$/.test(String(pixels[0]?.id || ''))) {
-        return NextResponse.json({ error: pixels.length ? 'يوجد أكثر من Meta Pixel. يجب اختيار Pixel الصحيح قبل إنشاء مجموعة المبيعات.' : 'حملة المبيعات تحتاج Meta Pixel مرتبطاً بالحساب الإعلاني. أنشئ أو اربط Pixel أولاً، أو اختر هدفاً آخر.' }, { status: 409 });
+      if (!/^\d{5,30}$/.test(pixelId) || !pixels.some((pixel) => String(pixel.id) === pixelId)) {
+        return NextResponse.json({ error: pixels.length ? 'اختر Meta Pixel من القائمة؛ يجب أن يكون مرتبطاً بالحساب الإعلاني المحدد.' : 'لم يعثر Meta على Pixel مرتبط بهذا الحساب الإعلاني. أنشئ Pixel واربطه بالحساب، ثم حدّث الأصول.' }, { status: 409 });
       }
-      promotedObject.pixel_id = String(pixels[0].id);
+      promotedObject.pixel_id = pixelId;
       promotedObject.custom_event_type = 'PURCHASE';
     }
 
