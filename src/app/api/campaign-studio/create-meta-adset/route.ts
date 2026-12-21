@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
     if (!workspaceContext || !hasWorkspaceRole(workspaceContext.role, 'manager')) return NextResponse.json({ error: 'تحتاج صلاحية مدير أو مالك لتنفيذ هذا الإجراء.' }, { status: 403 });
 
     const { data: connection } = await supabase.from('meta_connections')
-      .select('id,meta_account_id,currency,token_expires_at')
+      .select('id,meta_account_id,currency,token_expires_at,meta_assets')
       .eq('workspace_id', workspace.id).eq('status', 'connected')
       .order('created_at', { ascending: false }).limit(1).maybeSingle();
     if (!connection) return NextResponse.json({ error: 'اربط حساب Meta أولاً.' }, { status: 404 });
@@ -95,6 +95,30 @@ export async function POST(request: NextRequest) {
     const decimals = zeroDecimal.has(currency) ? 0 : threeDecimal.has(currency) ? 3 : 2;
     const dailyBudgetMinor = Math.round(currencyAmount * (10 ** decimals));
 
+    const assets = (connection.meta_assets || {}) as { pages?: Array<{ id?: string; name?: string; instagram?: { id?: string } | null }> };
+    const pages = Array.isArray(assets.pages) ? assets.pages.filter((page) => /^\\d+$/.test(String(page.id || ''))) : [];
+    if (!pages.length) {
+      return NextResponse.json({ error: 'لا توجد صفحة Facebook مرتبطة بحساب Meta. اربط صفحة Facebook ثم أعد المحاولة؛ تحتاج مجموعة الإعلانات إلى كائن ترويج (Promoted Object).' }, { status: 409 });
+    }
+    // A Page is the promoted object for traffic, awareness, engagement/messages and lead campaigns.
+    const promotedObject: Record<string, string> = { page_id: String(pages[0].id) };
+    if (objective === 'sales') {
+      const pixelUrl = new URL(`https://graph.facebook.com/${process.env.META_API_VERSION || 'v26.0'}/act_${accountId}/adspixels`);
+      pixelUrl.searchParams.set('fields', 'id,name');
+      pixelUrl.searchParams.set('access_token', token);
+      const pixelResponse = await fetch(pixelUrl, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+      const pixelData = await pixelResponse.json().catch(() => ({}));
+      if (!pixelResponse.ok || pixelData?.error) {
+        return NextResponse.json({ error: 'تعذر التحقق من Meta Pixel لحملة المبيعات. تحقق من صلاحية ads_read وربط Pixel بالحساب الإعلاني.' }, { status: 502 });
+      }
+      const pixels = Array.isArray(pixelData.data) ? pixelData.data as Array<{ id?: string; name?: string }> : [];
+      if (pixels.length !== 1 || !/^\\d+$/.test(String(pixels[0]?.id || ''))) {
+        return NextResponse.json({ error: pixels.length ? 'يوجد أكثر من Meta Pixel. يجب اختيار Pixel الصحيح قبل إنشاء مجموعة المبيعات.' : 'حملة المبيعات تحتاج Meta Pixel مرتبطاً بالحساب الإعلاني. أنشئ أو اربط Pixel أولاً، أو اختر هدفاً آخر.' }, { status: 409 });
+      }
+      promotedObject.pixel_id = String(pixels[0].id);
+      promotedObject.custom_event_type = 'PURCHASE';
+    }
+
     const targeting = {
       geo_locations: { countries: [country] },
       age_min: ageMin,
@@ -111,6 +135,7 @@ export async function POST(request: NextRequest) {
       // that requires bid_amount. This flow uses ad-set budgets (no campaign CBO).
       bid_strategy: 'LOWEST_COST_WITHOUT_CAP',
       targeting: JSON.stringify(targeting),
+      promoted_object: JSON.stringify(promotedObject),
       status: 'PAUSED',
       access_token: token,
     });
@@ -165,6 +190,7 @@ export async function POST(request: NextRequest) {
       currency,
       dailyBudget: currencyAmount,
       optimizationGoal: optimizationByObjective[objective],
+      promotedObject,
       targeting,
       message: 'تم إنشاء مجموعة الإعلانات بحالة متوقفة. لم يتم إنشاء إعلان أو بدء الإنفاق.',
     }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
