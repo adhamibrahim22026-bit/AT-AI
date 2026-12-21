@@ -12,6 +12,7 @@ export default function MetaAdBuildActions({ campaignId, campaignName, objective
   const [budgetCurrency, setBudgetCurrency] = useState('');
   const [pages, setPages] = useState<MetaPage[]>([]);
   const [pixels, setPixels] = useState<MetaPixel[]>([]);
+  const [assetWarnings, setAssetWarnings] = useState<string[]>([]);
   const [selectedPixelId, setSelectedPixelId] = useState('');
   const [selectedPageId, setSelectedPageId] = useState('');
   const [loadingAssets, setLoadingAssets] = useState(false);
@@ -37,6 +38,7 @@ export default function MetaAdBuildActions({ campaignId, campaignName, objective
       const available = Array.isArray(result.pages) ? result.pages as MetaPage[] : [];
       const availablePixels = Array.isArray(result.pixels) ? result.pixels as MetaPixel[] : [];
       setPixels(availablePixels);
+      setAssetWarnings(Array.isArray(result.warnings) ? result.warnings.filter((warning: unknown): warning is string => typeof warning === 'string') : []);
       setSelectedPixelId((current) => availablePixels.some((pixel) => pixel.id === current) ? current : availablePixels.length === 1 ? availablePixels[0].id : '');
       setPages(available);
       setSelectedPageId((current) => available.some((page) => page.id === current) ? current : available.length === 1 ? available[0].id : '');
@@ -105,6 +107,7 @@ export default function MetaAdBuildActions({ campaignId, campaignName, objective
     <label>صفحة Facebook التي ستمثل كائن الترويج</label>
     <button type="button" className="secondary studioSubmit" disabled={loadingAssets || busy} onClick={loadMetaAssets}>{loadingAssets ? 'جارٍ تحميل صفحات Meta…' : pages.length ? 'تحديث صفحات Meta' : 'تحميل صفحات Facebook من Meta'}</button>
     {pages.length > 0 && <label>اختر صفحة Facebook<select value={selectedPageId} onChange={e => setSelectedPageId(e.target.value)} required><option value="">اختر الصفحة…</option>{pages.map(page => <option key={page.id} value={page.id}>{page.name} · {page.id}</option>)}</select></label>}
+    {assetWarnings.map((warning, index) => <p className="notice" key={index}>{warning}</p>)}
     {objective === 'sales' && <label>Meta Pixel المرتبط بالحساب الإعلاني
       <select value={selectedPixelId} onChange={e => setSelectedPixelId(e.target.value)} required>
         <option value="">اختر Meta Pixel…</option>
