@@ -65,7 +65,15 @@ export async function GET() {
       ? pixelData.data.filter((pixel: { id?: string }) => /^\d+$/.test(String(pixel.id || '')))
           .map((pixel: { id?: string; name?: string }) => ({ id: String(pixel.id), name: String(pixel.name || 'Meta Pixel') }))
       : [];
-    const pixelWarning = pixelResponse.ok && !pixelData?.error ? [] : ['تعذر قراءة Meta Pixel. تحقق من صلاحية ads_read وإمكانية الوصول إلى الحساب الإعلاني.'];
+    const graphError = pixelData?.error;
+    const graphMessage = typeof graphError?.error_user_msg === 'string' ? graphError.error_user_msg
+      : typeof graphError?.message === 'string' ? graphError.message : '';
+    const graphCode = typeof graphError?.code === 'number' ? ` (Meta code: ${graphError.code}${typeof graphError?.error_subcode === 'number' ? `/${graphError.error_subcode}` : ''})` : '';
+    const pixelWarning = pixelResponse.ok && !graphError ? [] : [
+      graphMessage
+        ? `تعذر تحميل Meta Pixel: ${graphMessage.slice(0, 350)}${graphCode}`
+        : 'تعذر قراءة Meta Pixel. تحقق من صلاحية ads_read وإمكانية وصول الحساب الإعلاني إلى Pixel.'
+    ];
     return NextResponse.json({
       account: { id: accountId, name: account?.name || connection.account_name || 'Meta Ad Account', currency: connection.currency || account?.currency || 'USD', status: account?.account_status ?? null },
       pages,
