@@ -1,9 +1,21 @@
+import { createDecipheriv, hkdfSync } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { resolveWorkspace } from '@/lib/workspace';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+function decryptToken(row: Record<string, unknown>, secret: string) {
+  const key = Buffer.from(hkdfSync('sha256', Buffer.from(secret), Buffer.from('at-ai-meta-token-v1'), Buffer.from('aes-256-gcm'), 32));
+  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(String(row.token_iv), 'base64'));
+  decipher.setAuthTag(Buffer.from(String(row.token_auth_tag), 'base64'));
+  return Buffer.concat([
+    decipher.update(Buffer.from(String(row.encrypted_access_token), 'base64')),
+    decipher.final(),
+  ]).toString('utf8');
+}
+
 
 export async function GET() {
   try {
@@ -16,13 +28,22 @@ export async function GET() {
     if (!workspace) return NextResponse.json({ error: 'لم يتم العثور على مساحة العمل.' }, { status: 404 });
 
     const { data: connection, error } = await supabase.from('meta_connections')
-      .select('meta_account_id,currency,account_name,meta_assets,token_expires_at')
+      .select('id,meta_account_id,currency,account_name,meta_assets,token_expires_at')
       .eq('workspace_id', workspace.id).eq('status', 'connected')
       .order('created_at', { ascending: false }).limit(1).maybeSingle();
     if (error || !connection) return NextResponse.json({ error: 'اربط حساب Meta أولاً.' }, { status: 404 });
     if (connection.token_expires_at && new Date(connection.token_expires_at).getTime() <= Date.now()) {
       return NextResponse.json({ error: 'انتهت صلاحية ربط Meta. أعد ربط الحساب.' }, { status: 401 });
     }
+
+    const { data: tokenRows, error: tokenError } = await supabase.rpc('get_meta_token', { p_meta_connection_id: connection.id });
+    const tokenRow = (Array.isArray(tokenRows) ? tokenRows[0] : tokenRows) as Record<string, unknown> | null;
+    if (tokenError || !tokenRow) return NextResponse.json({ error: 'رمز Meta غير متوفر. أعد ربط الحساب.' }, { status: 409 });
+    const secret = process.env.META_TOKEN_ENCRYPTION_KEY || process.env.META_APP_SECRET;
+    if (!secret) return NextResponse.json({ error: 'مفتاح تشفير Meta غير مضبوط.' }, { status: 503 });
+    let token: string;
+    try { token = decryptToken(tokenRow, secret); }
+    catch { return NextResponse.json({ error: 'تعذر فك تشفير رمز Meta. تحقق من مفتاح التشفير أو أعد الربط.' }, { status: 409 }); }
 
     const assets = (connection.meta_assets || {}) as {
       pages?: Array<{ id?: string; name?: string; instagram?: { id?: string; username?: string } | null }>;
