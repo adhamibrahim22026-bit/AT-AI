@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { resolveWorkspace } from '@/lib/workspace';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -44,9 +45,9 @@ export async function GET() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: 'يجب تسجيل الدخول أولاً.' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
 
-    const { data: workspace, error: workspaceError } = await supabase
-      .from('workspaces').select('id').eq('owner_id', user.id).limit(1).maybeSingle();
-    if (workspaceError || !workspace) return NextResponse.json({ error: 'لم يتم العثور على مساحة العمل.' }, { status: 404 });
+    const workspaceContext = await resolveWorkspace(supabase, user.id);
+    const workspace = workspaceContext?.workspace;
+    if (!workspace) return NextResponse.json({ error: 'لم يتم العثور على مساحة العمل أو لا تملك صلاحية الوصول.' }, { status: 404 });
 
     const { data: connection, error: connectionError } = await supabase
       .from('meta_connections')

@@ -1,12 +1,17 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
 
+type MetaPage = { id: string; name: string };
 type Reel = { id: string; mediaId: string; platform: 'facebook' | 'instagram'; accountName: string; caption: string; permalink: string | null; thumbnail: string | null; createdAt: string | null };
 export default function MetaAdBuildActions({ campaignId, campaignName, objective }: { campaignId: string; campaignName: string; objective: string }) {
   const [budget, setBudget] = useState('10');
   const [adSetName, setAdSetName] = useState(campaignName + ' - مجموعة 1');
   const [budgetCurrency, setBudgetCurrency] = useState('');
+  const [pages, setPages] = useState<MetaPage[]>([]);
+  const [selectedPageId, setSelectedPageId] = useState('');
+  const [loadingAssets, setLoadingAssets] = useState(false);
   const [country, setCountry] = useState('IQ');
   const [ageMin, setAgeMin] = useState('18');
   const [ageMax, setAgeMax] = useState('65');
@@ -19,6 +24,20 @@ export default function MetaAdBuildActions({ campaignId, campaignName, objective
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [adId, setAdId] = useState('');
+
+  async function loadMetaAssets() {
+    setLoadingAssets(true); setError('');
+    try {
+      const response = await fetch('/api/campaign-studio/meta-assets', { method: 'GET', cache: 'no-store' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'تعذر تحميل صفحات Meta.');
+      const available = Array.isArray(result.pages) ? result.pages as MetaPage[] : [];
+      setPages(available);
+      setSelectedPageId((current) => available.some((page) => page.id === current) ? current : available.length === 1 ? available[0].id : '');
+      if (!available.length) setError((result.warnings || ['لا توجد صفحات Facebook متاحة.'])[0]);
+    } catch (e) { setError(e instanceof Error ? e.message : 'تعذر تحميل صفحات Meta.'); }
+    finally { setLoadingAssets(false); }
+  }
 
   async function loadReels() {
     setLoadingReels(true); setError('');
@@ -34,10 +53,11 @@ export default function MetaAdBuildActions({ campaignId, campaignName, objective
   }
 
   async function createAdSet() {
+    if (!selectedPageId) { setError('حمّل صفحات Meta واختر صفحة Facebook قبل إنشاء مجموعة الإعلانات.'); return; }
     if (!window.confirm('إنشاء مجموعة إعلانات متوقفة؟ الميزانية بعملة حساب Meta، ولن يبدأ الإنفاق.')) return;
     setBusy(true); setError('');
     try {
-      const response = await fetch('/api/campaign-studio/create-meta-adset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify({ confirmCreate: true, campaignId, name: adSetName.trim(), objective, dailyBudget: budget, country, ageMin: Number(ageMin), ageMax: Number(ageMax) }) });
+      const response = await fetch('/api/campaign-studio/create-meta-adset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify({ confirmCreate: true, campaignId, name: adSetName.trim(), objective, dailyBudget: budget, country, pageId: selectedPageId, ageMin: Number(ageMin), ageMax: Number(ageMax) }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'تعذر إنشاء مجموعة الإعلانات.');
       setAdSetId(result.adSetId);
@@ -75,7 +95,10 @@ export default function MetaAdBuildActions({ campaignId, campaignName, objective
   return <div className="studioBlock">
     <h3>استكمال مجموعة الإعلانات والإعلان</h3>
     <p>هذه الخطوة تنشئ مجموعة إعلانات متوقفة داخل الحملة. الميزانية اليومية بعملة حساب Meta المتصل.</p>
-    <label>اسم مجموعة الإعلانات<input value={adSetName} onChange={e => setAdSetName(e.target.value)} maxLength={120} required /></label>
+    <label>صفحة Facebook التي ستمثل كائن الترويج</label>
+    <button type="button" className="secondary studioSubmit" disabled={loadingAssets || busy} onClick={loadMetaAssets}>{loadingAssets ? 'جارٍ تحميل صفحات Meta…' : pages.length ? 'تحديث صفحات Meta' : 'تحميل صفحات Facebook من Meta'}</button>
+    {pages.length > 0 && <label>اختر صفحة Facebook<select value={selectedPageId} onChange={e => setSelectedPageId(e.target.value)} required><option value="">اختر الصفحة…</option>{pages.map(page => <option key={page.id} value={page.id}>{page.name} · {page.id}</option>)}</select></label>}
+        <label>اسم مجموعة الإعلانات<input value={adSetName} onChange={e => setAdSetName(e.target.value)} maxLength={120} required /></label>
     <div className="studioFields">
       <label>الميزانية اليومية ({budgetCurrency || 'عملة حساب Meta'})<input type="number" min="0.001" max="10000" step="0.001" value={budget} onChange={e => setBudget(e.target.value)} /></label>
       <label>الدولة (رمز ISO-2)<input value={country} maxLength={2} onChange={e => setCountry(e.target.value.toUpperCase())} /></label>
@@ -94,7 +117,7 @@ export default function MetaAdBuildActions({ campaignId, campaignName, objective
         {reelWarnings.map((warning, i) => <p className="notice" key={i}>{warning}</p>)}
         {reels.length > 0 && <div className="studioReelGrid">
           {reels.map(reel => <button type="button" key={reel.platform + ':' + reel.id} onClick={() => setSelectedReel(reel)} className={selectedReel?.id === reel.id && selectedReel.platform === reel.platform ? 'studioReel selected' : 'studioReel'} aria-pressed={selectedReel?.id === reel.id && selectedReel.platform === reel.platform}>
-            {reel.thumbnail ? <img src={reel.thumbnail} alt="" /> : <div className="studioReelPlaceholder">▶</div>}
+            {reel.thumbnail ? <Image src={reel.thumbnail} alt="" width={300} height={533} unoptimized /> : <div className="studioReelPlaceholder">▶</div>}
             <span className="studioReelPlatform">{reel.platform === 'facebook' ? 'Facebook Reels' : 'Instagram Reels'}</span>
             <b>{reel.accountName}</b>
             <small>{reel.caption}</small>

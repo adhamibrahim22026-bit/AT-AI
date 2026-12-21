@@ -1,6 +1,7 @@
 import { createDecipheriv, hkdfSync } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { resolveWorkspace, hasWorkspaceRole } from '@/lib/workspace';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -53,20 +54,22 @@ export async function POST(request: NextRequest) {
     const objective = typeof body?.objective === 'string' ? body.objective : '';
     const ageMin = Number(body?.ageMin ?? 18);
     const ageMax = Number(body?.ageMax ?? 65);
+    const pageId = typeof body?.pageId === 'string' ? body.pageId : '';
 
     if (!/^\d{8,30}$/.test(campaignId) || !name || !/^[A-Z]{2}$/.test(country) ||
         !Number.isFinite(currencyAmount) || currencyAmount <= 0 || currencyAmount > 10000 ||
-        !optimizationByObjective[objective] || !Number.isInteger(ageMin) || !Number.isInteger(ageMax) ||
+        !optimizationByObjective[objective] || !/^\d{5,30}$/.test(pageId) || !Number.isInteger(ageMin) || !Number.isInteger(ageMax) ||
         ageMin < 18 || ageMax > 65 || ageMin > ageMax) {
       return NextResponse.json({ error: 'تحقق من اسم المجموعة والبلد والميزانية والعمر والهدف.' }, { status: 400 });
     }
 
-    const { data: workspace } = await supabase.from('workspaces').select('id')
-      .eq('owner_id', user.id).limit(1).maybeSingle();
-    if (!workspace) return NextResponse.json({ error: 'لم يتم العثور على مساحة العمل.' }, { status: 404 });
+    const workspaceContext = await resolveWorkspace(supabase, user.id);
+    const workspace = workspaceContext?.workspace;
+    if (!workspace) return NextResponse.json({ error: 'لم يتم العثور على مساحة العمل أو لا تملك صلاحية الوصول.' }, { status: 404 });
+    if (!workspaceContext || !hasWorkspaceRole(workspaceContext.role, 'manager')) return NextResponse.json({ error: 'تحتاج صلاحية مدير أو مالك لتنفيذ هذا الإجراء.' }, { status: 403 });
 
     const { data: connection } = await supabase.from('meta_connections')
-      .select('id,meta_account_id,currency,token_expires_at')
+      .select('id,meta_account_id,currency,token_expires_at,meta_assets')
       .eq('workspace_id', workspace.id).eq('status', 'connected')
       .order('created_at', { ascending: false }).limit(1).maybeSingle();
     if (!connection) return NextResponse.json({ error: 'اربط حساب Meta أولاً.' }, { status: 404 });
@@ -93,6 +96,53 @@ export async function POST(request: NextRequest) {
     const decimals = zeroDecimal.has(currency) ? 0 : threeDecimal.has(currency) ? 3 : 2;
     const dailyBudgetMinor = Math.round(currencyAmount * (10 ** decimals));
 
+    const assets = (connection.meta_assets || {}) as { pages?: Array<{ id?: string; name?: string; instagram?: { id?: string } | null }> };
+    const pages = Array.isArray(assets.pages) ? assets.pages.filter((page) => /^\d+$/.test(String(page.id || ''))) : [];
+    if (!pages.length) {
+      return NextResponse.json({ error: 'لا توجد صفحة Facebook مرتبطة بحساب Meta. اربط صفحة Facebook ثم أعد المحاولة؛ تحتاج مجموعة الإعلانات إلى كائن ترويج (Promoted Object).' }, { status: 409 });
+    }
+    const selectedPage = pages.find((page) => String(page.id) === pageId);
+    if (!selectedPage) return NextResponse.json({ error: 'الصفحة المختارة غير مرتبطة بمساحة العمل. حدّث أصول Meta واختر صفحة صحيحة.' }, { status: 409 });
+
+    const version = process.env.META_API_VERSION || 'v26.0';
+    const accountCheckUrl = new URL(`https://graph.facebook.com/${version}/act_${accountId}`);
+    accountCheckUrl.searchParams.set('fields', 'account_status,currency');
+    accountCheckUrl.searchParams.set('access_token', token);
+    const accountCheckResponse = await fetch(accountCheckUrl, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+    const accountCheck = await accountCheckResponse.json().catch(() => ({}));
+    if (!accountCheckResponse.ok || accountCheck?.error) return NextResponse.json({ error: 'تعذر التحقق من حالة الحساب الإعلاني وصلاحيته.' }, { status: 502 });
+    if (accountCheck.account_status !== 1) return NextResponse.json({ error: 'الحساب الإعلاني غير نشط أو مقيّد في Meta. لا يمكن إنشاء مجموعة إعلانات.' }, { status: 409 });
+    if (accountCheck.currency && String(accountCheck.currency).toUpperCase() !== currency) return NextResponse.json({ error: 'عملة الاتصال المحفوظة لا تطابق عملة حساب Meta. أعد مزامنة الحساب قبل المتابعة.' }, { status: 409 });
+
+    const campaignCheckUrl = new URL(`https://graph.facebook.com/${version}/${campaignId}`);
+    campaignCheckUrl.searchParams.set('fields', 'id,account_id,objective,status');
+    campaignCheckUrl.searchParams.set('access_token', token);
+    const campaignCheckResponse = await fetch(campaignCheckUrl, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+    const campaignCheck = await campaignCheckResponse.json().catch(() => ({}));
+    if (!campaignCheckResponse.ok || campaignCheck?.error || !campaignCheck?.id) return NextResponse.json({ error: 'الحملة غير موجودة أو لا يمكن الوصول إليها في حساب Meta.' }, { status: 409 });
+    if (String(campaignCheck.account_id || '').replace(/^act_/, '') !== accountId) return NextResponse.json({ error: 'الحملة لا تتبع الحساب الإعلاني المتصل.' }, { status: 409 });
+    if (campaignCheck.status !== 'PAUSED') return NextResponse.json({ error: 'الحملة ليست متوقفة. أوقفها في Meta قبل إضافة مجموعة جديدة من AT AI.' }, { status: 409 });
+    const expectedObjective: Record<string, string> = { traffic: 'OUTCOME_TRAFFIC', awareness: 'OUTCOME_AWARENESS', messages: 'OUTCOME_ENGAGEMENT', leads: 'OUTCOME_LEADS', sales: 'OUTCOME_SALES' };
+    if (campaignCheck.objective && campaignCheck.objective !== expectedObjective[objective]) return NextResponse.json({ error: 'هدف الحملة لا يطابق هدف مجموعة الإعلانات.' }, { status: 409 });
+
+    const promotedObject: Record<string, string> = { page_id: pageId };
+    if (objective === 'sales') {
+      const pixelUrl = new URL(`https://graph.facebook.com/${process.env.META_API_VERSION || 'v26.0'}/act_${accountId}/adspixels`);
+      pixelUrl.searchParams.set('fields', 'id,name');
+      pixelUrl.searchParams.set('access_token', token);
+      const pixelResponse = await fetch(pixelUrl, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+      const pixelData = await pixelResponse.json().catch(() => ({}));
+      if (!pixelResponse.ok || pixelData?.error) {
+        return NextResponse.json({ error: 'تعذر التحقق من Meta Pixel لحملة المبيعات. تحقق من صلاحية ads_read وربط Pixel بالحساب الإعلاني.' }, { status: 502 });
+      }
+      const pixels = Array.isArray(pixelData.data) ? pixelData.data as Array<{ id?: string; name?: string }> : [];
+      if (pixels.length !== 1 || !/^\d+$/.test(String(pixels[0]?.id || ''))) {
+        return NextResponse.json({ error: pixels.length ? 'يوجد أكثر من Meta Pixel. يجب اختيار Pixel الصحيح قبل إنشاء مجموعة المبيعات.' : 'حملة المبيعات تحتاج Meta Pixel مرتبطاً بالحساب الإعلاني. أنشئ أو اربط Pixel أولاً، أو اختر هدفاً آخر.' }, { status: 409 });
+      }
+      promotedObject.pixel_id = String(pixels[0].id);
+      promotedObject.custom_event_type = 'PURCHASE';
+    }
+
     const targeting = {
       geo_locations: { countries: [country] },
       age_min: ageMin,
@@ -109,11 +159,11 @@ export async function POST(request: NextRequest) {
       // that requires bid_amount. This flow uses ad-set budgets (no campaign CBO).
       bid_strategy: 'LOWEST_COST_WITHOUT_CAP',
       targeting: JSON.stringify(targeting),
+      promoted_object: JSON.stringify(promotedObject),
       status: 'PAUSED',
       access_token: token,
     });
 
-    const version = process.env.META_API_VERSION || 'v26.0';
     const response = await fetch(`https://graph.facebook.com/${version}/act_${accountId}/adsets`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -163,6 +213,7 @@ export async function POST(request: NextRequest) {
       currency,
       dailyBudget: currencyAmount,
       optimizationGoal: optimizationByObjective[objective],
+      promotedObject,
       targeting,
       message: 'تم إنشاء مجموعة الإعلانات بحالة متوقفة. لم يتم إنشاء إعلان أو بدء الإنفاق.',
     }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });

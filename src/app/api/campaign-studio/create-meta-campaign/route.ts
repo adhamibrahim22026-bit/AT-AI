@@ -1,6 +1,7 @@
 import { createDecipheriv, hkdfSync } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { resolveWorkspace, hasWorkspaceRole } from '@/lib/workspace';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -50,9 +51,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'اختر دولة فئة الإعلان الخاص قبل إنشاء الحملة.' }, { status: 400 });
     }
 
-    const { data: workspace, error: workspaceError } = await supabase
-      .from('workspaces').select('id').eq('owner_id', user.id).limit(1).maybeSingle();
-    if (workspaceError || !workspace) return NextResponse.json({ error: 'لم يتم العثور على مساحة العمل.' }, { status: 404 });
+    const workspaceContext = await resolveWorkspace(supabase, user.id);
+    const workspace = workspaceContext?.workspace;
+    if (!workspace) return NextResponse.json({ error: 'لم يتم العثور على مساحة العمل أو لا تملك صلاحية الوصول.' }, { status: 404 });
+    if (!workspaceContext || !hasWorkspaceRole(workspaceContext.role, 'manager')) return NextResponse.json({ error: 'تحتاج صلاحية مدير أو مالك لتنفيذ هذا الإجراء.' }, { status: 403 });
 
     const { data: connection, error: connectionError } = await supabase
       .from('meta_connections')

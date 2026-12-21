@@ -1,0 +1,45 @@
+import { NextResponse } from 'next/server';
+import { createClient } from '@/lib/supabase/server';
+import { resolveWorkspace } from '@/lib/workspace';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+export async function GET() {
+  try {
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return NextResponse.json({ error: 'سجّل الدخول أولاً.' }, { status: 401 });
+
+    const workspaceContext = await resolveWorkspace(supabase, user.id);
+    const workspace = workspaceContext?.workspace;
+    if (!workspace) return NextResponse.json({ error: 'لم يتم العثور على مساحة العمل.' }, { status: 404 });
+
+    const { data: connection, error } = await supabase.from('meta_connections')
+      .select('meta_account_id,currency,account_name,meta_assets,token_expires_at')
+      .eq('workspace_id', workspace.id).eq('status', 'connected')
+      .order('created_at', { ascending: false }).limit(1).maybeSingle();
+    if (error || !connection) return NextResponse.json({ error: 'اربط حساب Meta أولاً.' }, { status: 404 });
+    if (connection.token_expires_at && new Date(connection.token_expires_at).getTime() <= Date.now()) {
+      return NextResponse.json({ error: 'انتهت صلاحية ربط Meta. أعد ربط الحساب.' }, { status: 401 });
+    }
+
+    const assets = (connection.meta_assets || {}) as {
+      pages?: Array<{ id?: string; name?: string; instagram?: { id?: string; username?: string } | null }>;
+      ad_accounts?: Array<{ id?: string; account_id?: string | number; name?: string; currency?: string; account_status?: number }>;
+    };
+    const pages = Array.isArray(assets.pages) ? assets.pages
+      .filter((page) => /^\\d+$/.test(String(page.id || '')))
+      .map((page) => ({ id: String(page.id), name: String(page.name || 'Facebook Page'), instagram: page.instagram || null })) : [];
+    const accountId = String(connection.meta_account_id || '').replace(/^act_/, '');
+    const account = (Array.isArray(assets.ad_accounts) ? assets.ad_accounts : []).find((item) =>
+      String(item.account_id || item.id || '').replace(/^act_/, '') === accountId);
+    return NextResponse.json({
+      account: { id: accountId, name: account?.name || connection.account_name || 'Meta Ad Account', currency: connection.currency || account?.currency || 'USD', status: account?.account_status ?? null },
+      pages,
+      warnings: pages.length ? [] : ['لم يتم العثور على صفحات Facebook ضمن الأصول المحفوظة. أعد ربط Meta بعد منح صلاحية pages_show_list.'],
+    }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
+  } catch {
+    return NextResponse.json({ error: 'تعذر تحميل أصول Meta.' }, { status: 500 });
+  }
+}
