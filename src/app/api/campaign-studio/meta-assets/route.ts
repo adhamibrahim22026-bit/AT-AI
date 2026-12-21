@@ -29,7 +29,7 @@ export async function GET() {
       ad_accounts?: Array<{ id?: string; account_id?: string | number; name?: string; currency?: string; account_status?: number }>;
     };
     const pages = Array.isArray(assets.pages) ? assets.pages
-      .filter((page) => /^\\d+$/.test(String(page.id || '')))
+      .filter((page) => /^\d+$/.test(String(page.id || '')))
       .map((page) => ({ id: String(page.id), name: String(page.name || 'Facebook Page'), instagram: page.instagram || null })) : [];
     const accountId = String(connection.meta_account_id || '').replace(/^act_/, '');
     const account = (Array.isArray(assets.ad_accounts) ? assets.ad_accounts : []).find((item) =>
