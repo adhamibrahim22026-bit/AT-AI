@@ -97,7 +97,7 @@ export async function POST(request: NextRequest) {
     const pages = Array.isArray(assets.pages) ? assets.pages.filter(page => /^\\d+$/.test(String(page.id || ''))) : [];
     const preferredPages = pages.filter(page => String(page.name || '').includes('ثوب رفاد'));
     const page = preferredPages.length === 1 ? preferredPages[0] : pages.length === 1 ? pages[0] : null;
-    if (!page?.id) {
+    if (objective === 'messages' && !page?.id) {
       return NextResponse.json({ error: pages.length === 0
         ? 'لم نعثر على صفحة Facebook مرتبطة بحساب Meta. أعد ربط Meta مع صلاحية pages_show_list.'
         : 'يوجد أكثر من صفحة Facebook ولا يمكن تحديد صفحة ثوب رفاد بشكل موثوق. حدّد الصفحة الصحيحة في إعدادات ربط Meta أولاً.' }, { status: 409 });
