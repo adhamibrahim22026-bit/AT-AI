@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
     if (!workspace) return NextResponse.json({ error: 'لم يتم العثور على مساحة العمل.' }, { status: 404 });
 
     const { data: connection } = await supabase.from('meta_connections')
-      .select('id,meta_account_id,currency,token_expires_at')
+      .select('id,meta_account_id,currency,token_expires_at,meta_assets')
       .eq('workspace_id', workspace.id).eq('status', 'connected')
       .order('created_at', { ascending: false }).limit(1).maybeSingle();
     if (!connection) return NextResponse.json({ error: 'اربط حساب Meta أولاً.' }, { status: 404 });
@@ -93,6 +93,18 @@ export async function POST(request: NextRequest) {
     const decimals = zeroDecimal.has(currency) ? 0 : threeDecimal.has(currency) ? 3 : 2;
     const dailyBudgetMinor = Math.round(currencyAmount * (10 ** decimals));
 
+    const assets = (connection.meta_assets || {}) as { pages?: Array<{ id?: string; name?: string }> };
+    const pages = Array.isArray(assets.pages) ? assets.pages.filter(page => /^\\d+$/.test(String(page.id || ''))) : [];
+    const preferredPages = pages.filter(page => String(page.name || '').includes('ثوب رفاد'));
+    const page = preferredPages.length === 1 ? preferredPages[0] : pages.length === 1 ? pages[0] : null;
+    if (!page?.id) {
+      return NextResponse.json({ error: pages.length === 0
+        ? 'لم نعثر على صفحة Facebook مرتبطة بحساب Meta. أعد ربط Meta مع صلاحية pages_show_list.'
+        : 'يوجد أكثر من صفحة Facebook ولا يمكن تحديد صفحة ثوب رفاد بشكل موثوق. حدّد الصفحة الصحيحة في إعدادات ربط Meta أولاً.' }, { status: 409 });
+    }
+
+    const destinationType = objective === 'messages' ? 'MESSAGING_INSTAGRAM_DIRECT_MESSENGER_WHATSAPP' : undefined;
+    const promotedObject = objective === 'messages' ? { page_id: String(page.id) } : undefined;
     const targeting = {
       geo_locations: { countries: [country] },
       age_min: ageMin,
@@ -105,6 +117,8 @@ export async function POST(request: NextRequest) {
       daily_budget: String(dailyBudgetMinor),
       billing_event: 'IMPRESSIONS',
       optimization_goal: optimizationByObjective[objective],
+      ...(destinationType ? { destination_type: destinationType } : {}),
+      ...(promotedObject ? { promoted_object: JSON.stringify(promotedObject) } : {}),
       // Explicit automatic bidding avoids Meta defaulting to a bid-cap strategy
       // that requires bid_amount. This flow uses ad-set budgets (no campaign CBO).
       bid_strategy: 'LOWEST_COST_WITHOUT_CAP',
@@ -149,6 +163,7 @@ export async function POST(request: NextRequest) {
         currency,
         dailyBudget: currencyAmount,
         optimizationGoal: optimizationByObjective[objective],
+        ...(destinationType ? { destinationType, promotedObject } : {}),
         targeting,
         persistenceWarning: 'تم إنشاء المجموعة في Meta، لكن تعذر حفظ سجلها في At AI. لا تعِد الإنشاء قبل مراجعة Ads Manager.',
         message: 'تم إنشاء مجموعة الإعلانات بحالة متوقفة. لم يتم إنشاء إعلان أو بدء الإنفاق.',
@@ -163,6 +178,7 @@ export async function POST(request: NextRequest) {
       currency,
       dailyBudget: currencyAmount,
       optimizationGoal: optimizationByObjective[objective],
+      ...(destinationType ? { destinationType, promotedObject } : {}),
       targeting,
       message: 'تم إنشاء مجموعة الإعلانات بحالة متوقفة. لم يتم إنشاء إعلان أو بدء الإنفاق.',
     }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
