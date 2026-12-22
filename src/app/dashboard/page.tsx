@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import DashboardShell from '@/components/dashboard-shell';
+import { DashboardFeatureCard, DashboardFeatureArt } from '@/components/DashboardFeatureArt';
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ connected?: string; synced?: string; error?: string; detail?: string }> }) {
   const params = await searchParams;
@@ -21,11 +22,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const campaignCount = campaignCountResult.count;
   const connected = connections.some((c: any) => c.status === 'connected');
   const cards = [
-    { href: '/dashboard/campaigns', icon: '▤', title: 'الحملات الإعلانية', desc: 'استعرض حملاتك وحالاتها ونتائجها.' },
-    { href: '/dashboard/accounts', icon: '◎', title: 'الحسابات المتصلة', desc: 'إدارة ربط Facebook وInstagram وMeta.' },
-    { href: '/dashboard/analytics', icon: '▥', title: 'التحليلات', desc: 'تابع الإنفاق والوصول والنقرات ومؤشرات الأداء.' },
-    { href: '/dashboard/assistant', icon: '✦', title: 'مساعد At AI', desc: 'اطلب تحليلاً وتوصيات تسويقية ذكية.' },
-    { href: '/dashboard/campaign-studio', icon: '✧', title: 'استوديو الحملات', desc: 'أنشئ خطة ومحتوى لحملتك الإعلانية.' },
+    { href: '/dashboard/campaigns', kind: 'campaigns' as const, title: 'الحملات الإعلانية', desc: 'استعرض حملاتك وحالاتها ونتائجها.' },
+    { href: '/dashboard/accounts', kind: 'accounts' as const, title: 'الحسابات المتصلة', desc: 'إدارة ربط Facebook وInstagram وMeta.' },
+    { href: '/dashboard/analytics', kind: 'analytics' as const, title: 'التحليلات', desc: 'تابع الإنفاق والوصول والنقرات ومؤشرات الأداء.' },
+    { href: '/dashboard/assistant', kind: 'assistant' as const, title: 'مساعد At AI', desc: 'اطلب تحليلاً وتوصيات تسويقية ذكية.' },
+    { href: '/dashboard/campaign-studio', kind: 'studio' as const, title: 'استوديو الحملات', desc: 'أنشئ خطة ومحتوى لحملتك الإعلانية.' },
   ];
   return <DashboardShell active="overview" title="نظرة عامة" subtitle="مساحة عملك الإعلانية في At AI." email={user.email}>
     {params.connected === 'meta' && <div className="successNotice">تم ربط حساب Meta وحفظ الاتصال المشفّر بنجاح.</div>}
@@ -34,7 +35,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     <section className="welcome">
       <div><span className="eyebrow">مركز إدارة الإعلانات</span><h2>{connected ? 'حساب Meta متصل' : 'ابدأ بربط حساب Meta'}</h2>
       <p>{connected ? 'حسابك متصل. انتقل إلى الصفحات المخصصة لإدارة الحملات والتحليلات.' : 'اربط Facebook وInstagram والحساب الإعلاني لعرض بياناتك الحقيقية وإدارة عملك من مكان واحد.'}</p>
-      <div className="actions"><Link className="primary" href={connected ? '/dashboard/accounts' : '/api/meta/login'}>{connected ? 'إدارة الحسابات المتصلة ←' : 'ربط Facebook وInstagram ←'}</Link><Link className="secondary" href="/dashboard/campaign-studio">✦ فتح استوديو الحملات</Link></div></div><span className="welcomeIcon">✦</span>
+      <div className="actions"><Link className="primary" href={connected ? '/dashboard/accounts' : '/api/meta/login'}>{connected ? 'إدارة الحسابات المتصلة ←' : 'ربط Facebook وInstagram ←'}</Link><Link className="secondary" href="/dashboard/campaign-studio">✦ فتح استوديو الحملات</Link></div></div><DashboardFeatureArt kind="overview" />
     </section>
     <div className="overviewStats">
       <article className="panel"><span>حالة Meta</span><strong className={connected ? 'statConnected' : ''}>{connected ? 'متصل' : 'غير متصل'}</strong></article>
@@ -42,6 +43,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <article className="panel"><span>الحسابات المرتبطة</span><strong>{connections.length}</strong></article>
     </div>
     <div className="sectionHeading"><h2>مساحة العمل</h2><p>كل قسم يفتح في صفحة مستقلة.</p></div>
-    <div className="dashboardRouteGrid">{cards.map(card => <Link className="dashboardRouteCard" href={card.href} key={card.href}><span>{card.icon}</span><div><h3>{card.title}</h3><p>{card.desc}</p></div><b>←</b></Link>)}</div>
+    <div className="dashboardRouteGrid">{cards.map(card => <DashboardFeatureCard key={card.href} href={card.href} kind={card.kind} title={card.title} desc={card.desc} />)}</div>
   </DashboardShell>;
 }
