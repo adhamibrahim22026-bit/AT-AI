@@ -112,6 +112,8 @@ export async function POST(request: NextRequest) {
       age_min: ageMin,
       age_max: ageMax,
       publisher_platforms: ['facebook', 'instagram'],
+      // Explicitly disable Advantage Audience unless the user opts in.
+      targeting_automation: { advantage_audience: 0 },
     };
     const params = new URLSearchParams({
       name,
