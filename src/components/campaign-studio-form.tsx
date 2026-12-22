@@ -208,7 +208,7 @@ export default function CampaignStudioForm() {
                 <label>معرّف الريل المختار من Facebook
                   <input dir="ltr" value={facebookId} onChange={e => { setFacebookId(e.target.value); setSelectedReel(null); }} placeholder="123456789_987654321" />
                 </label>
-                {facebookId && !/^\\d{5,30}_\\d{5,30}$/.test(facebookId.trim()) && <small className="notice">صيغة المعرّف المطلوبة: أرقام_أرقام</small>}
+                {facebookId && !/^\d{5,30}_\d{5,30}$/.test(facebookId.trim()) && <small className="notice">صيغة المعرّف المطلوبة: أرقام_أرقام</small>}
               </div>}
               {effectiveReel && <p className="notice">تم تحديد ريل {effectiveReel.platform === 'instagram' ? 'Instagram' : 'Facebook'} · {effectiveReel.accountName}</p>}
               {effectiveReel?.permalink && <p><a href={effectiveReel.permalink} target="_blank" rel="noreferrer">معاينة الريل المحدد</a></p>}
