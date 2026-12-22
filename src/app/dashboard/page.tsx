@@ -13,13 +13,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     const created = await supabase.from('workspaces').insert({ name: 'مساحة الثوب الراقي', owner_id: user.id }).select('id,name').single();
     if (!created.error) workspace = created.data;
   }
-  const { data: connections } = workspace
-    ? await supabase.from('meta_connections').select('id,status,account_name').eq('workspace_id', workspace.id).order('created_at', { ascending: false })
-    : { data: [] };
-  const { count: campaignCount } = workspace
-    ? await supabase.from('campaigns').select('id', { count: 'exact', head: true }).eq('workspace_id', workspace.id)
-    : { count: 0 };
-  const connected = (connections || []).some((c: any) => c.status === 'connected');
+  const [connectionsResult, campaignCountResult] = workspace ? await Promise.all([
+    supabase.from('meta_connections').select('id,status,account_name').eq('workspace_id', workspace.id).order('created_at', { ascending: false }),
+    supabase.from('campaigns').select('id', { count: 'exact', head: true }).eq('workspace_id', workspace.id),
+  ]) : [{ data: [] as any[] }, { count: 0 }];
+  const connections = connectionsResult.data || [];
+  const campaignCount = campaignCountResult.count;
+  const connected = connections.some((c: any) => c.status === 'connected');
   const cards = [
     { href: '/dashboard/campaigns', icon: '▤', title: 'الحملات الإعلانية', desc: 'استعرض حملاتك وحالاتها ونتائجها.' },
     { href: '/dashboard/accounts', icon: '◎', title: 'الحسابات المتصلة', desc: 'إدارة ربط Facebook وInstagram وMeta.' },
@@ -39,7 +39,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     <div className="overviewStats">
       <article className="panel"><span>حالة Meta</span><strong className={connected ? 'statConnected' : ''}>{connected ? 'متصل' : 'غير متصل'}</strong></article>
       <article className="panel"><span>الحملات المحفوظة</span><strong>{campaignCount || 0}</strong></article>
-      <article className="panel"><span>الحسابات المرتبطة</span><strong>{connections?.length || 0}</strong></article>
+      <article className="panel"><span>الحسابات المرتبطة</span><strong>{connections.length}</strong></article>
     </div>
     <div className="sectionHeading"><h2>مساحة العمل</h2><p>كل قسم يفتح في صفحة مستقلة.</p></div>
     <div className="dashboardRouteGrid">{cards.map(card => <Link className="dashboardRouteCard" href={card.href} key={card.href}><span>{card.icon}</span><div><h3>{card.title}</h3><p>{card.desc}</p></div><b>←</b></Link>)}</div>
