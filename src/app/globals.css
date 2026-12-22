@@ -224,9 +224,9 @@
 
 /* AT AI motion language for empty states */
 .emptyState,.studioEmpty{position:relative;isolation:isolate;overflow:hidden;min-height:290px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:38px 22px;border:1px solid #344866;border-radius:17px;background:radial-gradient(ellipse at 50% 38%,#173d493d,transparent 48%),linear-gradient(145deg,#111b2d,#0b1221)}
-.emptyState:before,.studioEmpty:before{content:"";position:absolute;z-index:-1;width:260px;height:260px;border:1px solid #4de0c12c;border-radius:50%;box-shadow:0 0 0 22px #4de0c10a,0 0 0 48px #7d9cff09,0 0 75px #4de0c11a;animation:atEmptyOrbit 18s linear infinite}
-.emptyState:after,.studioEmpty:after{content:"";position:absolute;z-index:-1;width:175px;height:175px;border:1px dashed #7d9cff42;border-radius:50%;animation:atEmptyOrbit 24s linear infinite reverse}
-.emptyState>span,.studioEmpty>div{width:76px;height:76px;display:grid;place-items:center;margin:0 0 18px;border-radius:23px;border:1px solid #4de0c15c;background:linear-gradient(145deg,#4de0c125,#7d9cff18);color:#70f1d7;font-size:34px;text-shadow:0 0 22px #4de0c1a6;box-shadow:0 0 35px #4de0c122,inset 0 0 22px #4de0c112;animation:atEmptyFloat 4s ease-in-out infinite}
+.emptyState:before,.studioEmpty:before{content:"";position:absolute;z-index:0;pointer-events:none;opacity:.95;width:260px;height:260px;border:1px solid #4de0c12c;border-radius:50%;box-shadow:0 0 0 22px #4de0c10a,0 0 0 48px #7d9cff09,0 0 75px #4de0c11a;animation:atEmptyOrbit 18s linear infinite}
+.emptyState:after,.studioEmpty:after{content:"";position:absolute;z-index:0;pointer-events:none;opacity:.85;width:175px;height:175px;border:1px dashed #7d9cff42;border-radius:50%;animation:atEmptyOrbit 24s linear infinite reverse}
+.emptyState>*,.studioEmpty>*{position:relative;z-index:1}.emptyState>span,.studioEmpty>div{width:76px;height:76px;display:grid;place-items:center;margin:0 0 18px;border-radius:23px;border:1px solid #4de0c15c;background:linear-gradient(145deg,#4de0c125,#7d9cff18);color:#70f1d7;font-size:34px;text-shadow:0 0 22px #4de0c1a6;box-shadow:0 0 35px #4de0c122,inset 0 0 22px #4de0c112;animation:atEmptyFloat 4s ease-in-out infinite}
 .emptyState h3,.studioEmpty h3{font-size:17px;margin:0 0 8px;letter-spacing:-.2px}
 .emptyState p,.studioEmpty p{max-width:460px;color:#9aabc4;font-size:11px;line-height:2;margin:0 0 17px}
 .emptyState .primary{position:relative;z-index:2;font-size:11px}
@@ -237,8 +237,8 @@
 .studioEmpty>div:after{inset:-32px;border-color:#7d9cff55;animation-delay:1.5s}
 .studioEmpty h3{font-size:20px}.studioEmpty p{max-width:390px;font-size:12px}
 .assistantHero{position:relative;isolation:isolate;overflow:hidden;min-height:190px;display:flex;align-items:center;gap:24px;padding:28px 34px;margin-bottom:18px;border:1px solid #4de0c13b;border-radius:17px;background:radial-gradient(ellipse at 78% 50%,#4de0c120,transparent 35%),linear-gradient(110deg,#132b37,#171a35)}
-.assistantHero:after{content:"";position:absolute;z-index:-1;width:210px;height:210px;left:8%;top:-75px;border:1px solid #4de0c14a;border-radius:50%;box-shadow:0 0 0 18px #4de0c10a,0 0 0 40px #7d9cff0a;animation:atEmptyOrbit 22s linear infinite}
-.assistantHero>span{flex:0 0 76px;height:76px;display:grid;place-items:center;border:1px solid #4de0c16b;border-radius:24px;background:#4de0c11a;color:#6bf0d5;font-size:38px;text-shadow:0 0 24px #4de0c1;animation:atEmptyFloat 4s ease-in-out infinite}
+.assistantHero:after{content:"";position:absolute;z-index:0;pointer-events:none;opacity:.9;width:210px;height:210px;left:8%;top:-75px;border:1px solid #4de0c14a;border-radius:50%;box-shadow:0 0 0 18px #4de0c10a,0 0 0 40px #7d9cff0a;animation:atEmptyOrbit 22s linear infinite}
+.assistantHero>span,.assistantHero>div{position:relative;z-index:1}.assistantHero>span{flex:0 0 76px;height:76px;display:grid;place-items:center;border:1px solid #4de0c16b;border-radius:24px;background:#4de0c11a;color:#6bf0d5;font-size:38px;text-shadow:0 0 24px #4de0c1;animation:atEmptyFloat 4s ease-in-out infinite}
 .assistantHero h2{margin:0 0 8px;font-size:20px}.assistantHero p{margin:0;color:#a3b2cb;font-size:12px;line-height:1.9}
 .aiCopilot{position:relative}.aiCopilot:before{content:"";display:block;height:2px;width:100%;margin-bottom:17px;background:linear-gradient(90deg,transparent,#4de0c1,#7d9cff,transparent);background-size:200% 100%;animation:atShimmer 5s linear infinite;opacity:.65}
 .accountCard{position:relative;overflow:hidden}.accountCard:before{content:"";position:absolute;inset:0 auto 0 0;width:2px;background:linear-gradient(180deg,transparent,#4de0c1,transparent);opacity:.7}
