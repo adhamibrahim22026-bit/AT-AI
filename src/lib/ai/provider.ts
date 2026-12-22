@@ -1,4 +1,4 @@
-export type AITask = 'campaign_draft' | 'performance_analysis';
+export type AITask = 'campaign_draft' | 'campaign_conversation' | 'performance_analysis';
 
 type GenerateInput = {
   task: AITask;
@@ -14,9 +14,9 @@ type GenerateResult = {
 };
 
 function preferredProvider(task: AITask): 'gemini' | 'openai' {
-  // Gemini is optimized for campaign ideation and copy drafts; OpenAI is
-  // preferred for evidence-grounded performance analysis. Both can fall back.
-  return task === 'campaign_draft' ? 'gemini' : 'openai';
+  // Gemini handles campaign ideation and conversational campaign setup; OpenAI
+  // is preferred for evidence-grounded performance analysis. Both can fall back.
+  return task === 'performance_analysis' ? 'openai' : 'gemini';
 }
 
 async function callGemini(system: string, user: unknown, timeoutMs: number): Promise<GenerateResult> {
