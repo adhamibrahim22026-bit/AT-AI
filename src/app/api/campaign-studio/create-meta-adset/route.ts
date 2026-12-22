@@ -104,7 +104,7 @@ export async function POST(request: NextRequest) {
     }
 
     const destinationType = objective === 'messages' ? 'MESSAGING_INSTAGRAM_DIRECT_MESSENGER_WHATSAPP' : undefined;
-    const promotedObject = objective === 'messages' ? { page_id: String(page.id) } : undefined;
+    const promotedObject = objective === 'messages' && page?.id ? { page_id: String(page.id) } : undefined;
     const targeting = {
       geo_locations: { countries: [country] },
       age_min: ageMin,
