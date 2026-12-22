@@ -1,24 +1,47 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import LiveMetaPanel from '@/components/live-meta-panel';
-import AICopilot from '@/components/ai-copilot';
-const nav=[['▦','نظرة عامة','#overview'],['▤','الحملات','#campaigns'],['◎','الحسابات المتصلة','#accounts'],['▥','التحليلات','#analytics'],['✦','مساعد At AI','#assistant']];
-export default async function Dashboard({searchParams}:{searchParams:Promise<{connected?:string;synced?:string;error?:string;detail?:string}>}) {
- const params=await searchParams; const supabase=await createClient(); const {data:{user}}=await supabase.auth.getUser(); if(!user) redirect('/login');
- let {data:workspace}=await supabase.from('workspaces').select('id,name').eq('owner_id',user.id).limit(1).maybeSingle();
- if(!workspace){const created=await supabase.from('workspaces').insert({name:'مساحة الثوب الراقي',owner_id:user.id}).select('id,name').single(); if(!created.error) workspace=created.data;}
- const {data:connections}=workspace?await supabase.from('meta_connections').select('id,account_name,meta_account_id,status,token_expires_at,created_at,meta_assets').eq('workspace_id',workspace.id).order('created_at',{ascending:false}):{data:[]};
- const {data:campaigns}=workspace?await supabase.from('campaigns').select('id,name,status,objective,spend,impressions,clicks,reach,ctr,cpc,cpm,currency').eq('workspace_id',workspace.id).order('updated_at',{ascending:false}).limit(100):{data:[]};
- const rows=campaigns||[]; const spend=rows.reduce((n,c)=>n+Number(c.spend||0),0); const impressions=rows.reduce((n,c)=>n+Number(c.impressions||0),0); const clicks=rows.reduce((n,c)=>n+Number(c.clicks||0),0); const connected=(connections||[]).some(c=>c.status==='connected');
- return <main className="dash"><aside className="sidebar"><Link className="brand" href="/">AT<span>AI</span></Link><div className="sideLabel">مساحة العمل</div>{nav.map(([i,n,h],k)=><a key={n} className={k===0?'sideActive':'sideLink'} href={h}>{i}　{n}</a>)}<div className="sideBottom">الإصدار الأول · Meta Ads</div></aside><section className="dashMain" id="overview"><header className="dashTop"><div><div className="muted">مساحة العمل / نظرة عامة</div><h1>مرحباً، {String(user.user_metadata?.full_name||user.email?.split('@')[0]||'بك')} 👋</h1><p className="muted">لوحة إدارة إعلاناتك في At AI.</p></div><form action="/api/auth/signout" method="post"><button className="navbtn" type="submit">تسجيل الخروج</button></form></header>
- {params.connected==='meta'&&<div className="successNotice">تم ربط حساب Meta وحفظ الاتصال المشفّر بنجاح.</div>}{params.synced&&<div className="successNotice">اكتملت المزامنة: {params.synced} حملة.</div>}{params.error&&<div className="notice">تعذر إكمال العملية ({params.error}). {params.detail||'تحقق من إعدادات Meta ثم أعد المحاولة.'}</div>}
- <div className="welcome"><div><span className="eyebrow">مركز إدارة الإعلانات</span><h2>{connected?'حساب Meta متصل':'اربط حساب Meta للبدء'}</h2><p>{connected?'يمكنك الآن مزامنة الحملات وبيانات الأداء.':'اربط Facebook وInstagram والحساب الإعلاني لعرض بياناتك الحقيقية.'}</p><div className="actions"><Link className="primary" href="/api/meta/login">{connected?'إعادة ربط Meta':'ربط Facebook وInstagram'} ←</Link>{connected&&<form action="/api/meta/sync" method="post"><button className="secondary" type="submit">مزامنة الحملات الآن</button></form>}<Link className="secondary" href="/dashboard/campaign-studio">✦ استوديو إنشاء الحملات</Link></div></div><span className="welcomeIcon">✦</span></div>
- {connected&&<LiveMetaPanel />}
+import DashboardShell from '@/components/dashboard-shell';
 
- <div className="panels"><article className="panel" id="accounts"><div className="panelTitle"><h3>حسابات Meta</h3><span className={connected?'pill successPill':'pill'}>{connected?'متصل':'غير متصل'}</span></div>{connections?.length?(connections.map(c=><div className="connection" key={c.id}><b>{c.account_name||'حساب Meta'}</b><small>الحساب الإعلاني: {c.meta_account_id||'—'} · {c.status}</small><small>صفحات Facebook: {c.meta_assets?.pages?.length||0} · حسابات Instagram: {c.meta_assets?.instagram_accounts?.length||0}</small>{c.meta_assets?.instagram_accounts?.length>0&&<small>Instagram: {c.meta_assets.instagram_accounts.map((a:any)=>a.username).filter(Boolean).join('، ')}</small>}</div>)):<><div className="emptyIcon">◎</div><h4>اربط Facebook وInstagram</h4><p>سيتم حفظ رمز الوصول مشفّراً في قاعدة البيانات وعدم إظهاره للمتصفح.</p><Link className="primary" href="/api/meta/login">ربط Meta ←</Link></>}</article>
- <article className="panel" id="assistant"><div className="panelTitle"><h3>مساعد At AI</h3><span className="pill neutral">تحليل ذكي</span></div><div className="assistantBox">✦</div><h4>مساعدك التسويقي الذكي</h4><p>يقرأ مؤشرات حملات Meta على الخادم ويقدّم توصيات باللغة العربية.</p><AICopilot /></article>
- <article className="panel widePanel" id="campaigns"><div className="panelTitle"><h3>الحملات الإعلانية</h3><span className="pill neutral">{rows.length} حملة</span></div>{rows.length?<div className="tableWrap"><table><thead><tr><th>الحملة</th><th>الحالة</th><th>الإنفاق</th><th>الوصول</th><th>النقرات</th><th>CTR</th></tr></thead><tbody>{rows.map(c=><tr key={c.id}><td>{c.name}</td><td>{c.status}</td><td>{Number(c.spend||0).toFixed(2)} {c.currency||'USD'}</td><td>{Number(c.reach||0).toLocaleString('en-US')}</td><td>{Number(c.clicks||0).toLocaleString('en-US')}</td><td>{Number(c.ctr||0).toFixed(2)}%</td></tr>)}</tbody></table></div>:<p>لا توجد حملات محفوظة بعد. اربط Meta ثم اضغط «مزامنة الحملات الآن».</p>}</article>
- <article className="panel" id="analytics"><div className="panelTitle"><h3>تحليلات الأداء</h3><span className="pill neutral">آخر 30 يوماً</span></div><p>الإنفاق: ${spend.toFixed(2)} · الوصول: {rows.reduce((n,c)=>n+Number(c.reach||0),0).toLocaleString('en-US')} · النقرات: {clicks.toLocaleString('en-US')}</p><p>متوسط CTR: {rows.length?(rows.reduce((n,c)=>n+Number(c.ctr||0),0)/rows.length).toFixed(2):'0.00'}%</p></article></div>
- <div className="notice">لن تقوم At AI بتغيير الميزانية أو إيقاف حملة أو نشر إعلان تلقائياً. أي إجراء يؤثر في حسابك الإعلاني يتطلب موافقتك الصريحة.</div><footer>At AI · {user.email}</footer></section></main>;
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ connected?: string; synced?: string; error?: string; detail?: string }> }) {
+  const params = await searchParams;
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect('/login');
+  let { data: workspace } = await supabase.from('workspaces').select('id,name').eq('owner_id', user.id).limit(1).maybeSingle();
+  if (!workspace) {
+    const created = await supabase.from('workspaces').insert({ name: 'مساحة الثوب الراقي', owner_id: user.id }).select('id,name').single();
+    if (!created.error) workspace = created.data;
+  }
+  const { data: connections } = workspace
+    ? await supabase.from('meta_connections').select('id,status,account_name').eq('workspace_id', workspace.id).order('created_at', { ascending: false })
+    : { data: [] };
+  const { count: campaignCount } = workspace
+    ? await supabase.from('campaigns').select('id', { count: 'exact', head: true }).eq('workspace_id', workspace.id)
+    : { count: 0 };
+  const connected = (connections || []).some((c: any) => c.status === 'connected');
+  const cards = [
+    { href: '/dashboard/campaigns', icon: '▤', title: 'الحملات الإعلانية', desc: 'استعرض حملاتك وحالاتها ونتائجها.' },
+    { href: '/dashboard/accounts', icon: '◎', title: 'الحسابات المتصلة', desc: 'إدارة ربط Facebook وInstagram وMeta.' },
+    { href: '/dashboard/analytics', icon: '▥', title: 'التحليلات', desc: 'تابع الإنفاق والوصول والنقرات ومؤشرات الأداء.' },
+    { href: '/dashboard/assistant', icon: '✦', title: 'مساعد At AI', desc: 'اطلب تحليلاً وتوصيات تسويقية ذكية.' },
+    { href: '/dashboard/campaign-studio', icon: '✧', title: 'استوديو الحملات', desc: 'أنشئ خطة ومحتوى لحملتك الإعلانية.' },
+  ];
+  return <DashboardShell active="overview" title="نظرة عامة" subtitle="مساحة عملك الإعلانية في At AI." email={user.email}>
+    {params.connected === 'meta' && <div className="successNotice">تم ربط حساب Meta وحفظ الاتصال المشفّر بنجاح.</div>}
+    {params.synced && <div className="successNotice">اكتملت المزامنة: {params.synced} حملة.</div>}
+    {params.error && <div className="notice">تعذر إكمال العملية ({params.error}). {params.detail || 'تحقق من إعدادات Meta ثم أعد المحاولة.'}</div>}
+    <section className="welcome">
+      <div><span className="eyebrow">مركز إدارة الإعلانات</span><h2>{connected ? 'حساب Meta متصل' : 'ابدأ بربط حساب Meta'}</h2>
+      <p>{connected ? 'حسابك متصل. انتقل إلى الصفحات المخصصة لإدارة الحملات والتحليلات.' : 'اربط Facebook وInstagram والحساب الإعلاني لعرض بياناتك الحقيقية وإدارة عملك من مكان واحد.'}</p>
+      <div className="actions"><Link className="primary" href={connected ? '/dashboard/accounts' : '/api/meta/login'}>{connected ? 'إدارة الحسابات المتصلة ←' : 'ربط Facebook وInstagram ←'}</Link><Link className="secondary" href="/dashboard/campaign-studio">✦ فتح استوديو الحملات</Link></div></div><span className="welcomeIcon">✦</span>
+    </section>
+    <div className="overviewStats">
+      <article className="panel"><span>حالة Meta</span><strong className={connected ? 'statConnected' : ''}>{connected ? 'متصل' : 'غير متصل'}</strong></article>
+      <article className="panel"><span>الحملات المحفوظة</span><strong>{campaignCount || 0}</strong></article>
+      <article className="panel"><span>الحسابات المرتبطة</span><strong>{connections?.length || 0}</strong></article>
+    </div>
+    <div className="sectionHeading"><h2>مساحة العمل</h2><p>كل قسم يفتح في صفحة مستقلة.</p></div>
+    <div className="dashboardRouteGrid">{cards.map(card => <Link className="dashboardRouteCard" href={card.href} key={card.href}><span>{card.icon}</span><div><h3>{card.title}</h3><p>{card.desc}</p></div><b>←</b></Link>)}</div>
+  </DashboardShell>;
 }
