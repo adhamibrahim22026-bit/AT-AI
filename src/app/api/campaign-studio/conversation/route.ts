@@ -23,6 +23,7 @@ export async function POST(request: NextRequest) {
 المطلوب لإكمال الحملة: businessName (اسم النشاط)، product (ما الذي يعلن عنه)، campaignName، objective (واحد من messages,sales,traffic,leads,awareness)، dailyBudget رقم موجب، country رمز ISO-2 مثل IQ، ageMin وageMax بين 18 و65.
 اختياري: specialCategory واحدة من NONE, HOUSING, EMPLOYMENT, CREDIT, ISSUES_ELECTIONS_POLITICS, FINANCIAL_PRODUCTS_SERVICES, ONLINE_GAMBLING_AND_GAMING؛ adText وheadline وcallToAction وaudienceDescription وstartDate وendDate وplacements. إذا ذكر المستخدم العملة، تذكر أن الميزانية الفعلية تُفسّر بعملة حساب Meta المتصل، ولا تحوّل العملة تلقائياً.
 لا تعتبر اختيار الريل جزءاً من هذه المحادثة؛ الريل سيختاره المستخدم بنفسه من أداة الاختيار بعد اكتمال البيانات. لا تنشئ الحملة ولا تدّع أنها نُشرت.
+قواعد أسلوب إلزامية: لا تستخدم عبارات ختامية عامة أو مكررة مثل "كل المعلومات مكتملة الآن، إذا تحتاج أي شيء إضافي خبرني" أو "إذا تحتاج أي شيء إضافي، خبرني". لا تقل للمستخدم أن يخبرك إذا احتاج شيئاً. لا تسأل "هل تريد شيئاً آخر؟". إذا توجد معلومة ناقصة، اجعل reply سؤالاً واحداً محدداً عن تلك المعلومة فقط. إذا ready=true، اجعل reply يوجه المستخدم مباشرة إلى الخطوة التالية: اختيار الريل من Facebook أو Instagram داخل أداة الاختيار الظاهرة أسفل المحادثة، ثم مراجعة الملخص والموافقة على الإنشاء. لا تطلب منه إعادة إرسال معلومات مكتملة ولا تعِد تلخيص كل شيء في reply لأن الملخص يظهر بشكل منفصل.
 أعد JSON فقط بهذه المفاتيح: reply (رسالة قصيرة للمستخدم)، ready (boolean)، campaign (object يحوي كل الحقول المتاحة من المطلوب والاختياري)، summary (string موجز عند ready، وإلا نص فارغ). لا تجعل ready=true إلا إذا اكتملت كل الحقول المطلوبة أعلاه. objective اربطه بأقرب هدف مناسب من القائمة. ageMin/ageMax أرقام صحيحة. country رمز من حرفين كبيرين. dailyBudget رقم.`;
     const generated = await generateStructuredAI({
       task: 'campaign_conversation',
@@ -50,7 +51,11 @@ export async function POST(request: NextRequest) {
       Number.isInteger(Number(campaign.ageMin)) && Number.isInteger(Number(campaign.ageMax)) &&
       Number(campaign.ageMin) >= 18 && Number(campaign.ageMax) <= 65 && Number(campaign.ageMin) <= Number(campaign.ageMax);
     return NextResponse.json({
-      reply: typeof parsed.reply === 'string' ? parsed.reply.slice(0, 1200) : 'تمام، أكمل لي تفاصيل الحملة.',
+      reply: ready
+        ? 'إعدادات الحملة اكتملت. الخطوة الجاية: اختَر الريل من Facebook أو Instagram من قسم اختيار الريل الظاهر أدناه، وبعدها راجع الملخص واضغط موافقة وإنشاء الحملة.'
+        : typeof parsed.reply === 'string' && parsed.reply.trim()
+          ? parsed.reply.slice(0, 1200)
+          : 'شنو المعلومة الناقصة حتى أكمل إعداد الحملة؟',
       ready,
       campaign,
       summary: ready && typeof parsed.summary === 'string' ? parsed.summary.slice(0, 1800) : '',
