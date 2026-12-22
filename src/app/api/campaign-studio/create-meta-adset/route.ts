@@ -94,7 +94,7 @@ export async function POST(request: NextRequest) {
     const dailyBudgetMinor = Math.round(currencyAmount * (10 ** decimals));
 
     const assets = (connection.meta_assets || {}) as { pages?: Array<{ id?: string; name?: string }> };
-    const pages = Array.isArray(assets.pages) ? assets.pages.filter(page => /^\\d+$/.test(String(page.id || ''))) : [];
+    const pages = Array.isArray(assets.pages) ? assets.pages.filter(page => /^\d+$/.test(String(page.id || ''))) : [];
     const preferredPages = pages.filter(page => String(page.name || '').includes('ثوب رفاد'));
     const page = preferredPages.length === 1 ? preferredPages[0] : pages.length === 1 ? pages[0] : null;
     if (objective === 'messages' && !page?.id) {
