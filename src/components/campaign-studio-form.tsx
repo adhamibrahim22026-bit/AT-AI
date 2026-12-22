@@ -24,6 +24,7 @@ export default function CampaignStudioForm() {
   const [thinking, setThinking] = useState(false);
   const [error, setError] = useState('');
   const [reels, setReels] = useState<Reel[]>([]);
+  const [reelSource, setReelSource] = useState<'facebook' | 'instagram' | null>(null);
   const [selectedReel, setSelectedReel] = useState<Reel | null>(null);
   const [facebookId, setFacebookId] = useState('');
   const [loadingReels, setLoadingReels] = useState(false);
@@ -64,6 +65,7 @@ export default function CampaignStudioForm() {
   async function loadInstagramReels() {
     setLoadingReels(true); setError(''); setReelWarning('');
     try {
+      setReelSource('instagram');
       const response = await fetch('/api/campaign-studio/meta-reels', { cache: 'no-store' });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'تعذر جلب الريلز.');
@@ -187,25 +189,38 @@ export default function CampaignStudioForm() {
         <section className="studioBlock">
           <h3>اختيار الريل الإعلاني</h3>
           <p>حدد أنت الفيديو الذي تريد استخدامه. لن يختار AT AI ريلز من تلقاء نفسه.</p>
-          <button type="button" className="primary studioSubmit" disabled={loadingReels || creating} onClick={loadInstagramReels}>
-            {loadingReels ? 'جارٍ جلب ريلز Instagram…' : 'عرض ريلز Instagram المرتبطة'}
-          </button>
-          {reelWarning && <p className="notice">{reelWarning}</p>}
-          {reels.length > 0 && <div className="studioReelGrid">
-            {reels.map(reel => <button type="button" key={reel.id} onClick={() => { setSelectedReel(reel); setFacebookId(''); }}
-              className={selectedReel?.id === reel.id ? 'studioReel selected' : 'studioReel'} aria-pressed={selectedReel?.id === reel.id}>
-              {reel.thumbnail ? <img src={reel.thumbnail} alt="" /> : <div className="studioReelPlaceholder">▶</div>}
-              <span className="studioReelPlatform">Instagram Reels</span><b>{reel.accountName}</b><small>{reel.caption}</small>
-              {reel.createdAt && <small>{new Date(reel.createdAt).toLocaleDateString()}</small>}
-              {selectedReel?.id === reel.id && <strong>✓ تم الاختيار</strong>}
-            </button>)}
-          </div>}
-          <div className="studioBlock">
-            <h3>ريلز Facebook</h3>
-            <p>Meta لا تسمح حالياً بقراءة قائمة Reels المنشورة للصفحة عبر Graph API. إذا نسخت معرّف منشور الريل من أدوات Meta، أدخله هنا بصيغة pageID_postID؛ لن نستخدم رابطاً أو معرّفاً غير صالح.</p>
-            <label>معرّف ريل Facebook<input dir="ltr" value={facebookId} onChange={e => { setFacebookId(e.target.value); setSelectedReel(null); }} placeholder="123456789_987654321" /></label>
-            {facebookId && !/^\d{5,30}_\d{5,30}$/.test(facebookId.trim()) && <small className="notice">صيغة المعرّف المطلوبة: أرقام_أرقام</small>}
+          <div className="studioSourcePicker" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+            <button type="button" className={reelSource === 'facebook' ? 'primary studioSubmit' : 'secondary studioSubmit'}
+              disabled={creating || loadingReels} aria-pressed={reelSource === 'facebook'}
+              onClick={() => { setReelSource('facebook'); setSelectedReel(null); setReels([]); setReelWarning(''); setFacebookId(''); }}>
+              <span>f</span> اختيار من Facebook
+            </button>
+            <button type="button" className={reelSource === 'instagram' ? 'primary studioSubmit' : 'secondary studioSubmit'}
+              disabled={creating || loadingReels} aria-pressed={reelSource === 'instagram'}
+              onClick={() => { setReelSource('instagram'); setSelectedReel(null); setFacebookId(''); void loadInstagramReels(); }}>
+              <span>◎</span> اختيار من Instagram
+            </button>
           </div>
+          {reelSource === 'instagram' && <>
+            {loadingReels && <p className="studioHint">جارٍ جلب ريلز Instagram المرتبطة…</p>}
+            {reelWarning && <p className="notice">{reelWarning}</p>}
+            {reels.length > 0 && <div className="studioReelGrid">
+              {reels.map(reel => <button type="button" key={reel.id} onClick={() => { setSelectedReel(reel); setFacebookId(''); }}
+                className={selectedReel?.id === reel.id ? 'studioReel selected' : 'studioReel'} aria-pressed={selectedReel?.id === reel.id}>
+                {reel.thumbnail ? <img src={reel.thumbnail} alt="" /> : <div className="studioReelPlaceholder">▶</div>}
+                <span className="studioReelPlatform">Instagram Reels</span><b>{reel.accountName}</b><small>{reel.caption}</small>
+                {reel.createdAt && <small>{new Date(reel.createdAt).toLocaleDateString()}</small>}
+                {selectedReel?.id === reel.id && <strong>✓ تم الاختيار</strong>}
+              </button>)}
+            </div>}
+            {!loadingReels && reels.length === 0 && !error && <p className="studioHint">لم تظهر ريلز متاحة لهذا الحساب. تحقق من ربط حساب Instagram وصلاحياته.</p>}
+          </>}
+          {reelSource === 'facebook' && <div className="studioBlock">
+            <h3>اختيار ريل Facebook</h3>
+            <p>افتح صفحة Facebook المرتبطة واختر الريل الذي تريده، ثم أدخل معرّف منشور الريل بصيغة pageID_postID. واجهة Meta Graph API لا تتيح للتطبيق قراءة قائمة Reels المنشورة تلقائياً؛ لذلك لن أعرض منشورات عادية على أنها Reels.</p>
+            <label>معرّف الريل المختار من Facebook<input dir="ltr" value={facebookId} onChange={e => { setFacebookId(e.target.value); setSelectedReel(null); }} placeholder="123456789_987654321" /></label>
+            {facebookId && !/^\d{5,30}_\d{5,30}$/.test(facebookId.trim()) && <small className="notice">صيغة المعرّف المطلوبة: أرقام_أرقام</small>}
+          </div>}
           {effectiveReel && <p className="notice">الريل المحدد: {effectiveReel.platform === 'instagram' ? 'Instagram' : 'Facebook'} · {effectiveReel.accountName}</p>}
           {effectiveReel?.permalink && <p><a href={effectiveReel.permalink} target="_blank" rel="noreferrer">معاينة الريل على Instagram</a></p>}
         </section>
