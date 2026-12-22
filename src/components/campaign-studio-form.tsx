@@ -104,7 +104,7 @@ export default function CampaignStudioForm() {
       <p className="studioSafety">هذه مسودة فقط. لا يتم إنشاء إعلان في Meta ولا صرف أي ميزانية من هذه الصفحة.</p>
     </form>
     <section className="studioOutput">
-      {!plan ? <div className="studioEmpty"><div>✦</div><h3>مساحة إعداد حملتك</h3><p>بعد إدخال تفاصيل المنتج، ستظهر هنا الاستراتيجية والجمهور المقترح والنصوص وأفكار الصور والفيديو وخطة الاختبار.</p></div> : <>
+      {!plan ? <div className="studioEmpty"><div className="studioOrb" aria-hidden="true"><span>✦</span><i /><i /><i /></div><h3>مساحة إعداد حملتك</h3><p>أدخل تفاصيل المنتج ودع AT AI يبني استراتيجية حملتك. ستظهر هنا خطة الجمهور والنصوص والأفكار الإبداعية.</p><div className="studioSignal" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div><small className="studioHint">AI CAMPAIGN ENGINE · READY</small></div> : <>
         <div className="studioPlanHead"><span className="pill successPill">مسودة للمراجعة فقط</span><h2>{plan.campaignName || 'خطة الحملة المقترحة'}</h2><p>{plan.objectiveLabel} · اقتراح هدف Meta: {plan.metaObjectiveSuggestion}</p></div>
         <section className="studioBlock"><h3>الاستراتيجية</h3><p>{plan.strategy}</p><p>{plan.budgetPlan}</p></section>
         <section className="studioBlock"><h3>الجمهور المقترح</h3><ul>{(plan.audience || []).map((v,i)=><li key={i}>{v}</li>)}</ul></section>
