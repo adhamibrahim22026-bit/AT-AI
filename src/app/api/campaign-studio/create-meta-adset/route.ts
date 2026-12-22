@@ -103,7 +103,9 @@ export async function POST(request: NextRequest) {
         : 'يوجد أكثر من صفحة Facebook ولا يمكن تحديد صفحة ثوب رفاد بشكل موثوق. حدّد الصفحة الصحيحة في إعدادات ربط Meta أولاً.' }, { status: 409 });
     }
 
-    const destinationType = objective === 'messages' ? 'MESSAGING_INSTAGRAM_DIRECT_MESSENGER_WHATSAPP' : undefined;
+    // This campaign flow intentionally supports Messenger and Instagram Direct only.
+    // Never include WhatsApp unless the user explicitly chooses it in a future UI.
+    const destinationType = objective === 'messages' ? 'MESSAGING_INSTAGRAM_DIRECT_MESSENGER' : undefined;
     const promotedObject = objective === 'messages' && page?.id ? { page_id: String(page.id) } : undefined;
     const targeting = {
       geo_locations: { countries: [country] },
