@@ -14,10 +14,10 @@ export default function DashboardShell({ active, title, subtitle, email, childre
   active: string; title: string; subtitle: string; email?: string; children: ReactNode;
 }) {
   return <main className="dash">
-    <aside className="sidebar">
-      <Link className="brand" href="/">AT<span>AI</span></Link>
+    <aside className="sidebar" aria-label="التنقل الرئيسي">
+      <Link className="brand" href="/" prefetch>AT<span>AI</span></Link>
       <div className="sideLabel">مساحة العمل</div>
-      {items.map(([icon, label, href, key]) => <Link key={key} className={active === key ? 'sideActive' : 'sideLink'} href={href}><span>{icon}</span>{label}</Link>)}
+      {items.map(([icon, label, href, key]) => <Link key={key} prefetch className={active === key ? 'sideActive' : 'sideLink'} aria-current={active === key ? 'page' : undefined} href={href}><span>{icon}</span>{label}</Link>)}
       <div className="sideBottom">الإصدار الأول · Meta Ads</div>
     </aside>
     <section className="dashMain">
