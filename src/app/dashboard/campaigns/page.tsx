@@ -4,7 +4,7 @@ import DashboardShell from '@/components/dashboard-shell';
 export default async function CampaignsPage() {
  const supabase=await createClient(); const {data:{user}}=await supabase.auth.getUser(); if(!user) redirect('/login');
  const {data:workspace}=await supabase.from('workspaces').select('id').eq('owner_id',user.id).limit(1).maybeSingle();
- const {data:campaigns}=workspace?await supabase.from('campaigns').select('id,name,status,objective,spend,impressions,clicks,reach,ctr,currency,updated_at').eq('workspace_id',workspace.id).order('updated_at',{ascending:false}).limit(200):{data:[]};
+ const {data:campaigns}=workspace?await supabase.from('campaigns').select('id,name,status,objective,spend,impressions,clicks,reach,ctr,currency,updated_at').eq('workspace_id',workspace.id).order('updated_at',{ascending:false}).limit(100):{data:[]};
  const rows=campaigns||[];
  return <DashboardShell active="campaigns" title="الحملات الإعلانية" subtitle="كل حملاتك في صفحة مستقلة." email={user.email}>
  <div className="pageIntro"><div><h2>إدارة الحملات</h2><p>الحملات المحفوظة في مساحة العمل، مع مؤشرات الأداء الأساسية.</p></div><div className="actions"><form action="/api/meta/sync" method="post"><button className="primary" type="submit">↻ مزامنة حملات Meta</button></form><a className="secondary" href="/dashboard/campaign-studio">✦ إنشاء حملة</a></div></div>
