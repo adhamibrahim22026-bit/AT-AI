@@ -141,15 +141,15 @@ export default function CampaignStudioForm() {
     } finally { setCreating(false); }
   }
 
-  return <div className="studioLayout">
+  return <div className="studioLayout" style={{ display: 'block', maxWidth: 980, margin: '0 auto' }}>
     <section className="studioForm">
       <div className="studioSectionTitle">
         <span className="eyebrow">AT AI · CONVERSATIONAL CAMPAIGN BUILDER</span>
         <h2>أنشئ حملتك بالمحادثة</h2>
-        <p>اكتب التفاصيل بطريقتك. المساعد يرتب الإعدادات ويطلب الناقص فقط.</p>
+        <p>كل إعدادات الحملة تكتبها هنا. اختيار الريل فقط من الزر.</p>
       </div>
       <div className="studioBlock" style={{ display: 'grid', gap: 12 }}>
-        <div aria-live="polite" style={{ display: 'grid', gap: 12, maxHeight: 520, overflowY: 'auto', padding: 4 }}>
+        <div aria-live="polite" style={{ display: 'grid', gap: 12, maxHeight: 560, overflowY: 'auto', padding: 4 }}>
           {messages.map((message, index) => <article key={index} style={{
             justifySelf: message.role === 'user' ? 'end' : 'start',
             maxWidth: '92%', padding: '12px 14px', borderRadius: 16,
@@ -160,80 +160,75 @@ export default function CampaignStudioForm() {
             {message.content}
           </article>)}
           {thinking && <p className="studioHint">AT AI يرتب إعدادات حملتك…</p>}
+          {ready && <>
+            <article style={{ justifySelf: 'start', maxWidth: '96%', padding: 14, borderRadius: 16, background: 'var(--surface, rgba(120,130,150,.12))' }}>
+              <b>ملخص الحملة للمراجعة</b>
+              <p style={{ whiteSpace: 'pre-wrap' }}>{summary}</p>
+              <small>إذا تريد تعدّل أي تفصيل، اكتبه برسالة قبل الموافقة.</small>
+              <ul>
+                <li>الهدف: {campaign.objective}</li>
+                <li>الميزانية اليومية: {campaign.dailyBudget} · بعملة حساب Meta المتصل</li>
+                <li>الدولة: {campaign.country} · الأعمار: {campaign.ageMin}–{campaign.ageMax}</li>
+                {campaign.audienceDescription && <li>الجمهور: {campaign.audienceDescription}</li>}
+                {campaign.startDate && <li>تاريخ البدء: {campaign.startDate}</li>}
+                {campaign.endDate && <li>تاريخ الانتهاء: {campaign.endDate}</li>}
+              </ul>
+            </article>
+            <article style={{ justifySelf: 'start', width: '100%', padding: 14, borderRadius: 16, border: '1px solid var(--border, rgba(120,130,150,.25))' }}>
+              <b>اختيار الريل الإعلاني</b>
+              <p>حدد مصدر الريل ثم اختر الريل بنفسك. لن يختار AT AI فيديو نيابةً عنك.</p>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+                <button type="button" className={reelSource === 'facebook' ? 'primary studioSubmit' : 'secondary studioSubmit'}
+                  disabled={creating || loadingReels} aria-pressed={reelSource === 'facebook'}
+                  onClick={() => { setReelSource('facebook'); setSelectedReel(null); setReels([]); setReelWarning(''); setFacebookId(''); }}>
+                  اختيار من Facebook
+                </button>
+                <button type="button" className={reelSource === 'instagram' ? 'primary studioSubmit' : 'secondary studioSubmit'}
+                  disabled={creating || loadingReels} aria-pressed={reelSource === 'instagram'}
+                  onClick={() => { setReelSource('instagram'); setSelectedReel(null); setFacebookId(''); void loadInstagramReels(); }}>
+                  اختيار من Instagram
+                </button>
+              </div>
+              {reelSource === 'instagram' && <>
+                {loadingReels && <p className="studioHint">جارٍ جلب ريلز Instagram المرتبطة…</p>}
+                {reelWarning && <p className="notice">{reelWarning}</p>}
+                {reels.length > 0 && <div className="studioReelGrid">
+                  {reels.map(reel => <button type="button" key={reel.id} onClick={() => { setSelectedReel(reel); setFacebookId(''); }}
+                    className={selectedReel?.id === reel.id ? 'studioReel selected' : 'studioReel'} aria-pressed={selectedReel?.id === reel.id}>
+                    {reel.thumbnail ? <img src={reel.thumbnail} alt="" /> : <div className="studioReelPlaceholder">▶</div>}
+                    <span className="studioReelPlatform">Instagram Reels</span><b>{reel.accountName}</b><small>{reel.caption}</small>
+                    {reel.createdAt && <small>{new Date(reel.createdAt).toLocaleDateString()}</small>}
+                    {selectedReel?.id === reel.id && <strong>✓ تم الاختيار</strong>}
+                  </button>)}
+                </div>}
+                {!loadingReels && reels.length === 0 && !error && <p className="studioHint">لم تظهر ريلز متاحة لهذا الحساب. تحقق من ربط Instagram وصلاحياته.</p>}
+              </>}
+              {reelSource === 'facebook' && <div style={{ display: 'grid', gap: 8, marginTop: 12 }}>
+                <p>اختر الريل من صفحة Facebook المرتبطة، ثم أدخل معرّف منشور الريل. Meta لا توفر حالياً للتطبيق قائمة موثوقة لقراءة Reels الصفحة عبر Graph API؛ لذلك لا نعرض منشورات عادية على أنها Reels.</p>
+                <label>معرّف الريل المختار من Facebook
+                  <input dir="ltr" value={facebookId} onChange={e => { setFacebookId(e.target.value); setSelectedReel(null); }} placeholder="123456789_987654321" />
+                </label>
+                {facebookId && !/^\\d{5,30}_\\d{5,30}$/.test(facebookId.trim()) && <small className="notice">صيغة المعرّف المطلوبة: أرقام_أرقام</small>}
+              </div>}
+              {effectiveReel && <p className="notice">تم تحديد ريل {effectiveReel.platform === 'instagram' ? 'Instagram' : 'Facebook'} · {effectiveReel.accountName}</p>}
+              {effectiveReel?.permalink && <p><a href={effectiveReel.permalink} target="_blank" rel="noreferrer">معاينة الريل المحدد</a></p>}
+            </article>
+            <article style={{ justifySelf: 'start', width: '100%', padding: 14, borderRadius: 16, background: 'var(--surface, rgba(120,130,150,.12))' }}>
+              <b>الموافقة النهائية</b>
+              <p>بعد موافقتك سينشئ AT AI الحملة ومجموعة الإعلانات والإعلان. جميعها ستبقى PAUSED ولن يبدأ الإنفاق.</p>
+              <button type="button" className="primary studioSubmit" onClick={() => void createEverything()} disabled={!effectiveReel || creating || !!resultMessage}>
+                {creating ? 'جارٍ الإنشاء في Meta…' : resultMessage ? 'اكتمل الإنشاء' : 'موافقة وإنشاء الحملة'}
+              </button>
+              {resultMessage && <p className="notice">{resultMessage}<br />Campaign: {campaignId}<br />Ad Set: {adSetId}<br />Ad: {adId}</p>}
+            </article>
+          </>}
         </div>
         <form onSubmit={e => { e.preventDefault(); void sendMessage(); }} style={{ display: 'grid', gap: 8 }}>
           <textarea value={draft} onChange={e => setDraft(e.target.value)} rows={3} maxLength={1400}
-            placeholder="مثلاً: أريد حملة رسائل للثوب الراقي، الميزانية 25 ألف دينار يومياً، استهداف بغداد والرجال من 20 إلى 45 سنة…" />
-          <button className="primary studioSubmit" type="submit" disabled={thinking || !draft.trim()}>{thinking ? 'جارٍ التحليل…' : 'إرسال للمساعد ←'}</button>
+            placeholder="اكتب كل تفاصيل حملتك هنا… مثال: حملة رسائل للثوب الراقي، 25 ألف دينار يومياً، بغداد، رجال 20–45 سنة، لمدة 5 أيام." />
+          <button className="primary studioSubmit" type="submit" disabled={thinking || !draft.trim() || creating}>{thinking ? 'جارٍ التحليل…' : 'إرسال للمساعد ←'}</button>
         </form>
         {error && <p className="notice">{error}</p>}
-        {ready && <div className="notice"><b>اكتملت المعلومات الأساسية.</b><p>{summary}</p><p>إذا تريد تعديل أي شيء، اكتبه في المحادثة قبل اختيار الريل.</p></div>}
       </div>
     </section>
-
-    <section className="studioOutput">
-      {!ready ? <div className="studioEmpty"><div className="studioOrb" aria-hidden="true"><span>✦</span><i /><i /><i /></div><h3>إعدادات حملتك</h3><p>ستظهر هنا بعد أن يجمع المساعد التفاصيل المطلوبة بالمحادثة.</p><small className="studioHint">CONVERSATION FIRST · NO FORMS</small></div> : <>
-        <div className="studioPlanHead"><span className="pill successPill">جاهزة للمراجعة</span><h2>{campaign.campaignName}</h2><p>{campaign.businessName} · {campaign.product}</p></div>
-        <section className="studioBlock">
-          <h3>ملخص الإعدادات المستخرجة</h3>
-          <p>{summary}</p>
-          <ul>
-            <li>الهدف: {campaign.objective}</li>
-            <li>الميزانية اليومية: {campaign.dailyBudget} · بعملة حساب Meta المتصل</li>
-            <li>الدولة: {campaign.country} · الأعمار: {campaign.ageMin}–{campaign.ageMax}</li>
-            {campaign.audienceDescription && <li>الجمهور: {campaign.audienceDescription}</li>}
-            {campaign.startDate && <li>تاريخ البدء المطلوب: {campaign.startDate}</li>}
-            {campaign.endDate && <li>تاريخ الانتهاء المطلوب: {campaign.endDate}</li>}
-          </ul>
-        </section>
-        <section className="studioBlock">
-          <h3>اختيار الريل الإعلاني</h3>
-          <p>حدد أنت الفيديو الذي تريد استخدامه. لن يختار AT AI ريلز من تلقاء نفسه.</p>
-          <div className="studioSourcePicker" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
-            <button type="button" className={reelSource === 'facebook' ? 'primary studioSubmit' : 'secondary studioSubmit'}
-              disabled={creating || loadingReels} aria-pressed={reelSource === 'facebook'}
-              onClick={() => { setReelSource('facebook'); setSelectedReel(null); setReels([]); setReelWarning(''); setFacebookId(''); }}>
-              <span>f</span> اختيار من Facebook
-            </button>
-            <button type="button" className={reelSource === 'instagram' ? 'primary studioSubmit' : 'secondary studioSubmit'}
-              disabled={creating || loadingReels} aria-pressed={reelSource === 'instagram'}
-              onClick={() => { setReelSource('instagram'); setSelectedReel(null); setFacebookId(''); void loadInstagramReels(); }}>
-              <span>◎</span> اختيار من Instagram
-            </button>
-          </div>
-          {reelSource === 'instagram' && <>
-            {loadingReels && <p className="studioHint">جارٍ جلب ريلز Instagram المرتبطة…</p>}
-            {reelWarning && <p className="notice">{reelWarning}</p>}
-            {reels.length > 0 && <div className="studioReelGrid">
-              {reels.map(reel => <button type="button" key={reel.id} onClick={() => { setSelectedReel(reel); setFacebookId(''); }}
-                className={selectedReel?.id === reel.id ? 'studioReel selected' : 'studioReel'} aria-pressed={selectedReel?.id === reel.id}>
-                {reel.thumbnail ? <img src={reel.thumbnail} alt="" /> : <div className="studioReelPlaceholder">▶</div>}
-                <span className="studioReelPlatform">Instagram Reels</span><b>{reel.accountName}</b><small>{reel.caption}</small>
-                {reel.createdAt && <small>{new Date(reel.createdAt).toLocaleDateString()}</small>}
-                {selectedReel?.id === reel.id && <strong>✓ تم الاختيار</strong>}
-              </button>)}
-            </div>}
-            {!loadingReels && reels.length === 0 && !error && <p className="studioHint">لم تظهر ريلز متاحة لهذا الحساب. تحقق من ربط حساب Instagram وصلاحياته.</p>}
-          </>}
-          {reelSource === 'facebook' && <div className="studioBlock">
-            <h3>اختيار ريل Facebook</h3>
-            <p>افتح صفحة Facebook المرتبطة واختر الريل الذي تريده، ثم أدخل معرّف منشور الريل بصيغة pageID_postID. واجهة Meta Graph API لا تتيح للتطبيق قراءة قائمة Reels المنشورة تلقائياً؛ لذلك لن أعرض منشورات عادية على أنها Reels.</p>
-            <label>معرّف الريل المختار من Facebook<input dir="ltr" value={facebookId} onChange={e => { setFacebookId(e.target.value); setSelectedReel(null); }} placeholder="123456789_987654321" /></label>
-            {facebookId && !/^\d{5,30}_\d{5,30}$/.test(facebookId.trim()) && <small className="notice">صيغة المعرّف المطلوبة: أرقام_أرقام</small>}
-          </div>}
-          {effectiveReel && <p className="notice">الريل المحدد: {effectiveReel.platform === 'instagram' ? 'Instagram' : 'Facebook'} · {effectiveReel.accountName}</p>}
-          {effectiveReel?.permalink && <p><a href={effectiveReel.permalink} target="_blank" rel="noreferrer">معاينة الريل على Instagram</a></p>}
-        </section>
-        <section className="studioBlock">
-          <h3>الموافقة النهائية</h3>
-          <p>بعد موافقتك سينشئ AT AI الحملة ومجموعة الإعلانات والإعلان باستخدام الريل المحدد. سيتم إبقاء جميع العناصر متوقفة PAUSED؛ لن يبدأ الصرف حتى تشغّلها بنفسك من Meta.</p>
-          <button type="button" className="primary studioSubmit" onClick={() => void createEverything()} disabled={!effectiveReel || creating || !!resultMessage}>
-            {creating ? 'جارٍ إنشاء عناصر الحملة في Meta…' : resultMessage ? 'اكتمل الإنشاء' : 'مراجعة وموافقة: أنشئ الحملة'}
-          </button>
-          {resultMessage && <p className="notice">{resultMessage}<br />Campaign: {campaignId}<br />Ad Set: {adSetId}<br />Ad: {adId}</p>}
-          {error && <p className="notice">{error}</p>}
-        </section>
-      </>}
-    </section>
   </div>;
-}
